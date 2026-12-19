@@ -1,0 +1,22 @@
+{
+  "name": "kanibal",
+  "version": "1.0.0",
+  "description": "Kanibal - horreur asymétrique : la secte contre l'exorciste",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "app": "vite build && electron .",
+    "electron": "electron .",
+    "postinstall": "node node_modules/electron/install.js"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "vite": "^8.4.2"
+  }
+}

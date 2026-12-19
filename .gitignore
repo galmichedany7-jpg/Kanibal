@@ -1,0 +1,13 @@
+node_modules/
+dist/
+electron.log
+
+# réglages et données privés : jamais sur GitHub
+.env
+server/data/
+.claude/
+
+# fichiers de travail lourds, inutiles pour faire tourner le jeu
+modeles_bruts/
+textures_brutes/
+presse/

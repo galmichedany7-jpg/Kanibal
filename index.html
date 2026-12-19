@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data: ws: wss: http://localhost:*" />
+  <title>Kanibal</title>
+</head>
+<body>
+  <div id="game"></div>
+
+  <div id="hud">
+    <div id="rec"><span class="dot">●</span> REC</div>
+    <div id="tape">SP ▶</div>
+    <div id="battery"><span></span><span></span><span></span></div>
+    <div id="stamp"></div>
+    <div id="cross"></div>
+    <div id="ritual"></div>
+    <div id="prompt"></div>
+    <div id="holdbar"><div id="hold"></div></div>
+    <div id="toast"></div>
+    <pre id="debug" hidden></pre>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

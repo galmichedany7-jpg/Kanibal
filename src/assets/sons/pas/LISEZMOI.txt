@@ -1,0 +1,18 @@
+Sons de pas enregistrés
+=======================
+
+Déposez des fichiers .mp3, .ogg ou .wav dans le dossier du sol correspondant :
+
+  bois/       parquet, plancher, escalier en bois
+  tapis/      tapis, moquette
+  carrelage/  salle de bain, cuisine
+  pierre/     cave, dalles, mausolée, perron
+  gravier/    cour, allées
+  herbe/      pelouse, forêt
+  foin/       grange
+
+- Un fichier peut contenir un seul pas, ou un long enregistrement de marche :
+  le jeu le découpe tout seul en pas séparés (24 pas max par fichier).
+- Mettez plusieurs fichiers par dossier pour plus de variété.
+- Un dossier vide = le jeu garde ses pas synthétisés pour ce sol.
+- Relancez le jeu (npm run app) après avoir ajouté des fichiers.

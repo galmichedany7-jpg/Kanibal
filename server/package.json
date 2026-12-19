@@ -1,0 +1,16 @@
+{
+  "name": "kanibal-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serveur multijoueur de Kanibal : salons, relais du jeu (WebSocket), signalisation du chat vocal (WebRTC), comptes KSV.",
+  "type": "module",
+  "main": "index.js",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
