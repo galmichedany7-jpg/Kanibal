@@ -5,6 +5,7 @@ import { CELL } from './layout.js';
 import * as R from './rules.js';
 
 import { loadCharacter } from './characters.js';
+import { applyLook, CULT, EXO } from './cosmetics.js';
 
 export function createGodMode(g) {
   const { player, world, scene, camera } = g;
@@ -44,7 +45,7 @@ export function createGodMode(g) {
     <div class="row" data-k="stage">Cadavre :
       <button data-stage="0">Pourri</button><button data-stage="1">Chair</button><button data-stage="2">Peau</button><button data-stage="3">Réveil</button>
     </div>
-    <div class="row">Personnages : <button data-k="chars">Faire apparaître devant moi</button></div>
+    <div class="row">Personnages : <button data-k="chars">Faire apparaître devant moi</button><button data-k="looks">Tenues au hasard</button><button data-k="poses">Pose suivante</button></div>
     <h3>PARTIE</h3>
     <div class="row" data-k="cheat">Temps :
       <button data-c="skip:60">−1 min</button><button data-c="skip:300">−5 min</button><button data-c="time:10">Fin dans 10 s</button><button data-c="time:900">Remettre 15 min</button>
@@ -132,6 +133,11 @@ export function createGodMode(g) {
 
   // aperçu des personnages : ils marchent en aller-retour devant le joueur
   const actors = [];
+  const anyLook = () => { const L = {}; for (const [r, C] of [['cult', CULT], ['exo', EXO]]) { L[r] = {}; for (const k in C) L[r][k] = C[k][Math.floor(Math.random() * C[k].length)].id; } return L; };
+  const POSES = [{}, { crouch: true }, { limp: true }, { carry: true }, { mode: 'down' }, { mode: 'caged' }, { mode: 'stunned' }, { mode: 'bless' }, { mode: 'feed' }, { mode: 'aim' }];
+  let pose = 0;
+  $('looks').addEventListener('click', () => actors.forEach((a) => applyLook(a, anyLook())));
+  $('poses').addEventListener('click', () => { pose = (pose + 1) % POSES.length; actors.forEach((a) => a.set({ mode: 'stand', crouch: false, limp: false, carry: false, ...POSES[pose] })); });
   $('chars').addEventListener('click', async () => {
     for (const a of actors.splice(0)) scene.remove(a.root);
     const yaw = player.yaw, fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), side = new THREE.Vector3(fwd.z, 0, -fwd.x);
@@ -139,6 +145,7 @@ export function createGodMode(g) {
     for (let i = 0; i < kinds.length; i++) {
       const a = await loadCharacter(kinds[i]);
       if (!a) continue;
+      applyLook(a, anyLook());
       a.base = player.pos.clone().addScaledVector(fwd, 3).addScaledVector(side, (i - 0.5) * 1.6);
       a.base.y = player.pos.y;
       a.dir = fwd.clone(); a.t0 = i * 1.3;
@@ -216,7 +223,8 @@ export function createGodMode(g) {
         const u = ((t + a.t0) % 8) / 8, back = u > 0.5, f = back ? 1 - (u - 0.5) * 2 : u * 2;
         a.root.position.copy(a.base).addScaledVector(a.dir, -f * 2.5);
         a.root.rotation.y = Math.atan2(a.dir.x, a.dir.z) + (back ? Math.PI : 0) + Math.PI;
-        a.update(t, dt, 1.2);
+        const still = POSES[pose].mode; if (still) a.root.position.copy(a.base);
+        a.update(t, dt, still ? 0 : 1.2);
       }
       if (meatMesh?.visible) meatMesh.material.color.setHSL(0, 1, 0.45 + 0.15 * Math.sin(performance.now() / 150));
       void camera;

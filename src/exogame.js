@@ -7,10 +7,9 @@ import * as THREE from 'three';
 import * as R from './rules.js';
 import { makeRng } from './rng.js';
 import { Bot } from './bot.js';
-import { randomLook, DEFAULT_LOOK, EXO, find } from './cosmetics.js';
+import { randomLook, DEFAULT_LOOK, EXO, find, fullLook, crossMesh, applyLook } from './cosmetics.js';
 import { loadModel, hasModel } from './models.js';
 import { loadCharacter } from './characters.js';
-import { applyLook } from './cosmetics.js';
 import { cultSpawn, groupAround } from './spawns.js';
 import { createMouths } from './mouths.js';
 import { createHatch } from './hatch.js';
@@ -118,15 +117,13 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
   // ---------------------------------------------------------------- outils tenus en main (vue à la première personne)
   if (!camera.parent) scene.add(camera);
   const held = new THREE.Group(); camera.add(held);
-  const crossColor = find(EXO.cross, (look.exo || DEFAULT_LOOK.exo).cross).color;
   const toolMeshes = [
-    (() => { const grp = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: crossColor, roughness: 0.6, metalness: 0.3 }); const v = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.03), m); v.position.y = 0.05; grp.add(v); const h = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.03, 0.03), m); h.position.y = 0.11; grp.add(h); return grp; })(),
+    (() => { const grp = new THREE.Group(), m = crossMesh(find(EXO.cross, fullLook(look).exo.cross)); m.rotation.x = -Math.PI / 2; m.position.set(0, -0.03, -0.07); m.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) { const c = o.material.color.clone(); o.material = new THREE.MeshLambertMaterial({ color: c.multiplyScalar(0.03 / Math.max(c.r, c.g, c.b, 0.12)) }); } }); m.scale.setScalar(0.8); grp.add(m); return grp; })(),   // le crucifix choisi dans « Personnaliser »
     (() => { const grp = new THREE.Group(); grp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.11, 10), new THREE.MeshStandardMaterial({ color: 0x9ad0ff, transparent: true, opacity: 0.6, roughness: 0.1 }))); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.05, 6), new THREE.MeshStandardMaterial({ color: 0x8a6a40 })); c.position.y = 0.08; grp.add(c); return grp; })(),
     (() => { const grp = new THREE.Group(); const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc8a040, metalness: 0.7, roughness: 0.3, emissive: 0x201000 })); grp.add(disc); return grp; })(),
   ];
-  if (hasModel('crucifix')) loadModel('crucifix', { size: 0.28, axis: 'max', texSize: 128 }).then((m) => { if (m) { m.position.y = -0.1; toolMeshes[0].clear(); toolMeshes[0].add(m); } }).catch(() => {});
   if (hasModel('fiole')) loadModel('fiole', { size: 0.14, axis: 'max', texSize: 128 }).then((m) => { if (m) { m.position.y = -0.06; toolMeshes[1].clear(); toolMeshes[1].add(m); } }).catch(() => {});
-  let swing = 0;
+  let swing = 0, swings = 0;   // swings : envoyé aux autres joueurs pour montrer le coup
   function refreshHeld() {
     held.clear();
     held.add(toolMeshes[g.tool]);
@@ -218,6 +215,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
   }
   function botUpdate(b, dt, t) {
     if (b.state === 'dead') return;
+    b.pose = b.state === 'down' || b.state === 'caged' ? b.state : b.stun > 0 ? 'stunned' : 'stand';
     if (b.revealed > 0) b.revealed -= dt;
     if (b.grace > 0) b.grace -= dt;
     if (b.state !== 'caged') for (const k in b.injT || {}) if (b.injT[k] > 0 && (b.injT[k] -= dt) <= 0 && !b.sac?.[k]) b.injuries[k] = false;   // blessures temporaires
@@ -226,7 +224,6 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     const speedBase = (b.injuries.leg ? 0.65 : 1) * DL.speed * (b.carry?.id === 'meatBig' ? R.MEAT.bigSlow : 1) * (b.grace > 0 ? R.ANTITUNNEL.haste : 1) * (b.burst > 0 ? R.HIT.burstSpeed : 1);
     if (b.state === 'down') {
       b.downT -= dt; b.update(dt, t, 0);
-      if (b.model) { b.model.root.rotation.x = -Math.PI / 2; b.model.root.position.y = b.pos.y + 0.25; }
       if (b.downT <= 0) { standUp(b); toast(`${b.name} se relève seul.`); }
       return;
     }
@@ -254,7 +251,6 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       return;
     }
     if (b.stun > 0) { b.stun -= dt; b.update(dt, t, 0); return; }
-    if (b.model) b.model.root.rotation.x = 0;
 
     // voit l'exorciste ?
     if ((b.think -= dt) <= 0) {
@@ -386,7 +382,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       return;
     }
     // v0.8 : un coup ne blesse plus : il faut 2 coups pour mettre à terre. Les blessures, c'est en cage.
-    b.burst = R.HIT.burst;
+    b.burst = R.HIT.burst; b.model?.play('hit');
     toast(`${msg} ${b.name} encaisse un coup (1 / 2) : encore un et c'est à terre.`);
     fleeFrom(b, player.pos);
   }
@@ -398,7 +394,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     banner('PURIFIÉ', `${b.name} est mort, ${why}.`, 3.5);
     checkWin();
   }
-  function standUp(b) { b.state = 'seek'; b.hits = 1; if (b.model) b.model.root.rotation.x = 0; }
+  function standUp(b) { b.state = 'seek'; b.hits = 1; }
   // sortir de cage (libéré par un membre, ou anti-camping) : grâce et vitesse (anti-tunnel, EQUILIBRAGE.md §10)
   function releaseBot(o, at) {
     o.state = 'seek'; o.camp = 0; const c = o.cage; o.cage = null; o.teleport(at || c.outside.clone()); o.hits = 0;
@@ -482,7 +478,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     if (best.injuries[part]) { toast(`${best.name} a déjà ${{ leg: 'la jambe brisée', eye: "l'œil brûlé", mouth: 'la bouche scellée' }[part]}. Choisissez une autre blessure.`); return true; }
     if (net) net.event('injure', { part }, best.id);
     best.injuries[part] = true; (best.injT ||= {})[part] = R.INJURY.time; best.punished = (best.punished || 0) + 1;
-    swing = 0.35; sound.screech(best.eye(new THREE.Vector3()), best.injuries.mouth && part !== 'mouth' ? 0.2 : 0.8); flash('rgba(160,0,0,0.25)');
+    swing = 0.35; swings++; sound.screech(best.eye(new THREE.Vector3()), best.injuries.mouth && part !== 'mouth' ? 0.2 : 0.8); flash('rgba(160,0,0,0.25)');
     if (part === 'eye') sound.splash(best.eye(new THREE.Vector3())); else if (part === 'mouth') sound.whisper(null, 0.8);
     g.stats.injuries = (g.stats.injuries || 0) + 1;
     toast(`${best.name} : ${{ leg: 'jambe brisée (il ne court plus)', eye: 'œil brûlé (il voit moins loin)', mouth: 'bouche scellée (il ne parle plus)' }[part]} pendant ${R.INJURY.time} s après sa sortie.`);
@@ -491,7 +487,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
   // v0.9 : un seul outil en main, le crucifix (clic). 2 coups = à terre. Les blessures se font devant la cage ([1] [2] [3]).
   function useTool() {
     if (g.carrying || g.ended || g.cd.cross > 0 || g.stunT > 0) return;
-    g.cd.cross = X.cross.cd; swing = 0.3; sound.stomp(player.pos, 0.4);
+    g.cd.cross = X.cross.cd; swing = 0.3; swings++; sound.stomp(player.pos, 0.4);
     const b = bots.find((o) => inFront(o, X.cross.range, 0.75));
     if (b) hitBot(b, 'leg', 'Coup de crucifix !');
   }
@@ -632,7 +628,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     syncBots(dt);
     if ((snapT -= dt) <= 0) {
       snapT = 1 / SNAP_HZ;
-      net.send(snapshot(net, player, { st: stateCode('free'), to: torchOn() ? 1 : 0, ...(g.carrying ? { cy: g.carrying.id } : {}), ...(g.blessing ? { bl: 1 } : {}) }));
+      net.send(snapshot(net, player, { st: stateCode('free'), to: torchOn() ? 1 : 0, sw: swings, ...(g.carrying ? { cy: g.carrying.id } : {}), ...(g.blessing ? { bl: 1 } : {}) }));
     }
     if (g.wait > 0) return;
     pallets.update(dt, self, (p) => { sound.slam(p.pos, 0.9); toast('Vous fracassez le volet.', 2); net.event('palletBreak', { i: pallets.list.indexOf(p) }); });

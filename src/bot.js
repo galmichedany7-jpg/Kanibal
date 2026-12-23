@@ -90,6 +90,7 @@ export class Bot {
     if (this.model) {
       this.model.root.position.copy(b.pos);
       this.model.root.rotation.y = b.yaw + Math.PI;
+      this.model.set({ mode: this.pose || 'stand', crouch: !!b.crouching, limp: !!this.injuries?.leg });
       this.model.update(t, dt, b.speed);
     }
   }

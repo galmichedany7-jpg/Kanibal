@@ -1,5 +1,10 @@
 // Personnages jouables : modèles avec squelette (fichiers src/assets/personnages/<nom>.glb, faits par outils/rig.py).
-// Pas d'animation dans les fichiers : la marche et la respiration sont calculées ici, os par os.
+// Aucune animation dans les fichiers : tout est calculé ici, os par os.
+//   c.set({ mode, crouch, pitch, torch, carry, limp })   état du corps (voir MODES)
+//   c.play('swing' | 'hit' | 'point')                     geste court par-dessus l'état
+//   c.update(t, dt, vitesse)                              à chaque image ; dt = 0 : prend la pose d'un coup
+// Les angles sont donnés dans le repère du personnage (il regarde vers +z, sa gauche est +x, le haut est +y) :
+//   rotation x négative = un membre pendant part vers l'avant ; x positive = la tête et le dos se penchent en avant.
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { loadGltf, ps2ify } from './models.js';
@@ -7,13 +12,38 @@ import { loadGltf, ps2ify } from './models.js';
 const FILES = import.meta.glob('./assets/personnages/*.glb', { eager: true, query: '?url', import: 'default' });
 
 // rot : quarts de tour pour que le personnage regarde vers +z ; height : taille en jeu (m)
+// arm : bras ramenés le long du corps ; twist : paumes tournées vers le corps (le modèle de la secte a les paumes en avant)
 export const CHARACTERS = {
-  exorciste: { file: 'exorciste', name: "L'exorciste", height: 1.84, rot: 0 },          // modèle unique
-  secte: { file: 'secte', name: 'Membre de la secte', height: 1.76, rot: 0 },          // modèle de base, à personnaliser
+  exorciste: { file: 'exorciste', name: "L'exorciste", height: 1.84, rot: 0, arm: 0.1, twist: 0 },
+  secte: { file: 'secte', name: 'Membre de la secte', height: 1.76, rot: 0, arm: 0.16, twist: 0.75 },
 };
+export const MODES = ['stand', 'down', 'caged', 'carried', 'stunned', 'bless', 'feed', 'aim'];
 
-// Réglages de la marche (angles en radians). sign : sens de rotation des os pour ce squelette.
-const GAIT = { freq: 1.7, thigh: 0.45, knee: 0.75, arm: 0.35, elbow: 0.25, bob: 0.035, sign: 1 };
+const WALK = { cycle: 1.45, thigh: 0.42, knee: 0.85, arm: 0.34, elbow: 0.3, bob: 0.028, lean: 0.03 };
+const RUN = { cycle: 2.5, thigh: 0.78, knee: 1.35, arm: 0.75, elbow: 1.25, bob: 0.06, lean: 0.26 };
+const mix = (a, b, k) => a + (b - a) * k;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const hash = (n) => { const s = Math.sin(n * 91.7) * 43758.5; return s - Math.floor(s); };
+
+// Poses fixes : os → [x, y, z] ; body : [hauteur, avance, bascule du corps entier]. Mélangées en douceur.
+const POSES = {
+  // à terre : il rampe sur le ventre, appuyé sur les avant-bras
+  down: { body: [0.17, -0.95, 1.5], spine: [-0.2], chest: [-0.28], neck: [-0.35], head: [-0.3], upperarmL: [-1.9, 0, 0.1], upperarmR: [-2.35, 0, -0.1], forearmL: [-0.9], forearmR: [-0.25], thighL: [0.05], thighR: [-0.5, 0, -0.25], shinR: [0.9] },
+  // en cage : à genoux, dos rond, mains aux barreaux
+  caged: { body: [-0.44, 0.1, 0], spine: [0.28], chest: [0.2], neck: [0.2], head: [0.18], thighL: [-0.12], thighR: [-0.05], shinL: [1.62], shinR: [1.58], footL: [0.9], footR: [0.9], upperarmL: [-0.75, 0, 0.05], upperarmR: [-0.6, 0, -0.05], forearmL: [-1.0], forearmR: [-1.15], hemFL: [0.9], hemFR: [0.9], hemBL: [1.2], hemBR: [1.2] },
+  // sur l'épaule de l'exorciste (racine = l'épaule, le corps pend de part et d'autre)
+  carried: { body: [0, -0.95, 1.5], spine: [0.5], chest: [0.45], neck: [0.3], head: [0.3], thighL: [-0.85], thighR: [-0.7], shinL: [0.25], shinR: [0.4], upperarmL: [-1.3, 0, 0.1], upperarmR: [-1.1, 0, -0.1], forearmL: [-0.3], forearmR: [-0.2], skirtFL: [-0.8], skirtFR: [-0.75], skirtBL: [-0.75], skirtBR: [-0.75] },
+  // sonné : plié en deux, mains au visage
+  stunned: { spine: [0.35], chest: [0.3], neck: [0.25], head: [0.2], upperarmL: [-1.1, 0, -0.25], upperarmR: [-1.0, 0, 0.25], forearmL: [-1.7], forearmR: [-1.75], thighL: [-0.25], thighR: [-0.12], shinL: [0.4], shinR: [0.3], body: [-0.04, 0, 0] },
+  // bénédiction : bras levés au-dessus de la baignoire
+  bless: { chest: [-0.12], neck: [0.1], head: [0.18], upperarmL: [-1.75, 0, 0.35], upperarmR: [-2.0, 0, -0.25], forearmL: [-0.45], forearmR: [-0.4] },
+  // offrande : penché, les deux mains tendues
+  feed: { body: [-0.1, 0, 0], spine: [0.4], chest: [0.25], neck: [0.1], head: [0.1], upperarmL: [-1.05, 0, -0.12], upperarmR: [-1.05, 0, 0.12], forearmL: [-0.45], forearmR: [-0.45], thighL: [-0.5], thighR: [-0.45], shinL: [0.7], shinR: [0.65], footL: [-0.2], footR: [-0.2] },
+  // crucifix brandi, prêt à frapper
+  aim: { chest: [0, 0.3, 0], upperarmR: [-2.25, 0, -0.15], forearmR: [-0.75], upperarmL: [-0.8, 0, 0.1], forearmL: [-0.8], spine: [-0.08] },
+  crouch: { body: [-0.33, -0.04, 0], spine: [0.38], chest: [0.16], neck: [-0.2], head: [-0.26], thighL: [-1.25], thighR: [-0.85], shinL: [1.65], shinR: [1.55], footL: [-0.4], footR: [-0.6], upperarmL: [-0.45], upperarmR: [-0.4], forearmL: [-0.85], forearmR: [-0.8], hemFL: [0.75], hemFR: [0.6], hemBL: [0.5], hemBR: [0.7] },
+  carry: { chest: [0, -0.08, -0.06], upperarmR: [-1.35, 0, -0.35], forearmR: [-1.75], spine: [0.1] },
+};
 
 export async function loadCharacter(kind) {
   const cfg = CHARACTERS[kind];
@@ -22,49 +52,159 @@ export async function loadCharacter(kind) {
   const gltf = await loadGltf(url);
   const model = cloneSkinned(gltf.scene);
   ps2ify(model, { texSize: 256 });
-  model.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; });
+  model.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.userData.body = true; } });
+
+  // os par nom (Three.js retire les points : « upperarm.L » devient « upperarmL »), avec leur orientation de repos
+  const bones = {};
+  model.updateMatrixWorld(true);
+  model.traverse((o) => {
+    if (!o.isBone) return;
+    const world = o.getWorldQuaternion(new THREE.Quaternion());
+    bones[o.name] = { bone: o, rest: o.quaternion.clone(), world, inv: world.clone().invert(), at: o.getWorldPosition(new THREE.Vector3()), cur: [0, 0, 0], tgt: [0, 0, 0] };
+  });
 
   const inner = new THREE.Group();          // échelle + orientation du modèle
   inner.add(model);
   inner.rotation.y = (cfg.rot || 0) * Math.PI / 2;
   inner.scale.setScalar(cfg.height / 1.8);  // rig.py ramène tous les modèles à 1,8 m
+  const tilt = new THREE.Group();           // bascule du corps entier (à terre, porté)
+  tilt.add(inner);
   const root = new THREE.Group();           // à placer / tourner par le jeu (regarde vers +z)
-  root.add(inner);
+  root.add(tilt);
   root.name = 'personnage:' + kind;
 
-  // os par nom (Three.js retire les points : « upperarm.L » devient « upperarmL »)
-  const bones = {};
-  model.traverse((o) => { if (o.isBone) bones[o.name] = { bone: o, rest: o.quaternion.clone() }; });
-  const q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
-  const pose = (name, ax, az = 0) => {
-    const b = bones[name];
-    if (!b) return;
-    b.bone.quaternion.copy(b.rest).multiply(q.setFromAxisAngle(X, ax));
-    if (az) b.bone.quaternion.multiply(q.setFromAxisAngle(Z, az));
-  };
+  const names = Object.keys(bones);
+  const q = new THREE.Quaternion(), e = new THREE.Euler();
+  const S = { mode: 'stand', crouch: false, pitch: 0, torch: false, carry: false, limp: false };
+  const bodyCur = [0, 0, 0], bodyTgt = [0, 0, 0];
+  const seed = Math.random() * 100;
+  let phase = 0, walk = 0, run = 0, act = null, actT = 0, actLen = 1, pitch = 0, gaze = 0;
 
-  let phase = 0, walk = 0;
-  return {
-    root, kind, cfg, bones,
+  const add = (n, x = 0, y = 0, z = 0, k = 1) => { const b = bones[n]; if (b) { b.tgt[0] += x * k; b.tgt[1] += y * k; b.tgt[2] += z * k; } };
+  const usePose = (p, k = 1) => { for (const n in p) if (n === 'body') p.body.forEach((v, i) => { bodyTgt[i] += v * k; }); else add(n, p[n][0], p[n][1], p[n][2], k); };
+  // geste rapide ajouté après le lissage (marche, coup) : pas d'inertie
+  const fast = {};
+  const quick = (n, x = 0, y = 0, z = 0) => { const f = (fast[n] ||= [0, 0, 0]); f[0] += x; f[1] += y; f[2] += z; };
+
+  const char = {
+    root, kind, cfg, bones, state: S,
+    hold: { L: null, R: null },             // objets tenus : 'hang' (pend au bras) ou 'up' (brandi), voir cosmetics.js
+    set(o) { Object.assign(S, o); return char; },
+    play(name, len) { act = name; actT = 0; actLen = len || { swing: 0.5, hit: 0.4, point: 1.2 }[name] || 0.6; },
+    // groupe accroché à un os, dans le repère du personnage (mètres pour un corps de 1,8 m, y vers le haut)
+    mount(boneName) {
+      const b = bones[boneName], g = new THREE.Group();
+      if (!b) { inner.add(g); return g; }
+      g.quaternion.copy(b.inv);
+      b.bone.add(g);
+      return g;
+    },
     // speed : vitesse au sol (m/s) ; 0 = immobile
     update(t, dt, speed = 0) {
-      walk += (Math.min(1, speed / 1.4) - walk) * Math.min(1, dt * 6);
-      phase += dt * GAIT.freq * Math.PI * 2 * (0.55 + 0.45 * Math.min(1.6, speed / 1.4)) * (walk > 0.02 ? 1 : 0);
-      const s = Math.sin(phase), c = Math.cos(phase), w = walk, k = GAIT.sign;
-      const breath = Math.sin(t * 1.6) * 0.025;
-      pose('thighL', k * s * GAIT.thigh * w);
-      pose('thighR', -k * s * GAIT.thigh * w);
-      pose('shinL', k * Math.max(0, -c) * GAIT.knee * w);
-      pose('shinR', k * Math.max(0, c) * GAIT.knee * w);
-      pose('upperarmL', -k * s * GAIT.arm * w);
-      pose('upperarmR', k * s * GAIT.arm * w);
-      pose('forearmL', -k * GAIT.elbow * w * 0.6);
-      pose('forearmR', -k * GAIT.elbow * w * 0.6);
-      pose('spine', 0.04 * w, 0);
-      pose('chest', breath, 0);
-      pose('neck', -breath * 0.6);
-      pose('head', Math.sin(t * 0.37) * 0.04);
-      inner.position.y = Math.abs(Math.sin(phase)) * GAIT.bob * w;
+      const snap = dt === 0;
+      const ease = (r) => (snap ? 1 : 1 - Math.exp(-dt * r));
+      const standing = S.mode === 'stand' || S.mode === 'aim' || S.mode === 'bless' || S.mode === 'feed';
+      const v = standing ? speed : 0;
+      walk += (clamp(v / 0.9) - walk) * ease(8);
+      run += (clamp((v - 2.7) / 1.4) - run) * ease(6);
+      pitch += (S.pitch - pitch) * ease(10);
+      const G = (k) => mix(WALK[k], RUN[k], run);
+      phase += (v * dt / (G('cycle') * (S.crouch ? 0.75 : 1))) * Math.PI * 2;
+      const s = Math.sin(phase), c = Math.cos(phase), w = walk;
+
+      for (const n of names) bones[n].tgt.fill(0);
+      bodyTgt.fill(0);
+      for (const n in fast) fast[n].fill(0);
+
+      // ---- pose de base : bras le long du corps, respiration, poids d'une jambe sur l'autre, regard qui se promène
+      const T = t + seed, idle = (1 - w) * (standing ? 1 : 0);
+      if (S.mode !== 'down' && S.mode !== 'carried') {
+        add('upperarmL', 0, 0, -cfg.arm); add('upperarmR', 0, 0, cfg.arm);
+        add('forearmL', -0.12, -cfg.twist * 0.5, 0); add('forearmR', -0.12, cfg.twist * 0.5, 0);
+        add('handL', 0, -cfg.twist * 0.7, 0); add('handR', 0, cfg.twist * 0.7, 0);
+      }
+      const breath = Math.sin(T * (1.5 + run)) * (0.02 + run * 0.03);
+      add('chest', breath); add('neck', -breath * 0.7); add('upperarmL', 0, 0, breath * 0.5); add('upperarmR', 0, 0, -breath * 0.5);
+      const shift = Math.sin(T * 0.33) * idle;
+      add('hips', 0, 0, shift * 0.025); add('spine', 0, 0, -shift * 0.04); add('chest', 0, shift * 0.05, 0);
+      if (hash(Math.floor(T / 3.7)) > 0.55) gaze += ((hash(Math.floor(T / 3.7) + 5) - 0.5) * 1.1 - gaze) * ease(3); else gaze += (0 - gaze) * ease(2);
+      if (S.mode === 'stand' || S.mode === 'caged') { add('head', 0.03 * Math.sin(T * 0.7), gaze * 0.6 * (1 - w * 0.8), 0); add('neck', 0, gaze * 0.35 * (1 - w * 0.8), 0); }
+
+      // ---- états
+      if (S.mode !== 'stand') usePose(POSES[S.mode] || {});
+      if (S.crouch && standing) usePose(POSES.crouch);
+      if (S.carry) usePose(POSES.carry);
+      if (standing) { add('head', -pitch * 0.45); add('neck', -pitch * 0.25); add('chest', -pitch * 0.18); }
+      if (S.mode === 'down') { const k = Math.sin(T * 2.1); add('upperarmL', k * 0.22); add('upperarmR', -k * 0.22); add('thighR', k * 0.15); add('spine', 0, k * 0.08, 0); }
+      if (S.mode === 'caged') { const k = Math.max(0, Math.sin(T * 0.9)) * Math.sin(T * 17) * 0.05; add('upperarmL', k); add('upperarmR', k); add('head', 0, k, 0); }
+      if (S.mode === 'carried') { const k = Math.sin(T * 5) * 0.12; add('shinL', k); add('shinR', -k); add('forearmL', k); add('head', 0, k, 0); }
+      if (S.mode === 'bless') { const k = Math.sin(T * 1.1) * 0.08; add('upperarmL', k); add('upperarmR', k); }
+      if (S.mode === 'stunned') { const k = Math.sin(T * 6) * 0.05; add('spine', 0, 0, k); add('head', 0, k * 2, 0); }
+      // objets tenus : le bras se plie pour les porter
+      if (standing) {
+        for (const side of ['L', 'R']) {
+          const h = char.hold[side]; if (!h || (side === 'R' && S.carry) || S.mode !== 'stand') continue;
+          const z = side === 'L' ? 1 : -1;
+          if (h === 'up') { add('upperarm' + side, -0.35, 0, -z * 0.02); add('forearm' + side, -1.1, z * cfg.twist * 0.5, 0); add('hand' + side, 0, z * cfg.twist * 0.7, 0); }
+          else { add('upperarm' + side, -0.12, 0, z * 0.05); add('forearm' + side, -0.3); }
+        }
+        if (S.torch && char.hold.R !== 'up' && !S.carry && S.mode === 'stand') { add('upperarmR', -0.45 - pitch * 0.6); add('forearmR', -0.95); }
+      }
+
+      // ---- marche et course (la phase suit la distance parcourue : les pieds ne glissent pas)
+      if (w > 0.002) {
+        const kT = G('thigh') * w * (S.crouch ? 0.8 : 1), kK = G('knee') * w * (S.crouch ? 0.35 : 1), arm = G('arm') * w;
+        const limp = S.limp ? 0.55 : 1;
+        quick('thighL', -s * kT); quick('thighR', s * kT * limp);
+        const kneeL = (0.1 * w + Math.max(0, c) * kK), kneeR = (0.1 * w + Math.max(0, -c) * kK * limp);
+        quick('shinL', kneeL); quick('shinR', kneeR);
+        quick('footL', (s * kT - kneeL) * 0.35); quick('footR', (-s * kT - kneeR) * 0.35);
+        const aL = (char.hold.L && S.mode === 'stand') ? 0.3 : S.mode === 'stand' ? 1 : 0;
+        const aR = (char.hold.R || S.torch || S.carry) ? 0.3 : S.mode === 'stand' ? 1 : 0;
+        quick('upperarmL', s * arm * aL); quick('upperarmR', -s * arm * aR);
+        quick('forearmL', -G('elbow') * w * aL * (0.75 - 0.25 * s)); quick('forearmR', -G('elbow') * w * aR * (0.75 + 0.25 * s));
+        quick('hips', 0, -s * 0.09 * w, c * 0.03 * w); quick('chest', 0, s * 0.16 * w, -c * 0.03 * w); quick('head', 0, -s * 0.06 * w, 0);
+        quick('spine', G('lean') * w); quick('neck', -G('lean') * 0.45 * w); quick('head', -G('lean') * 0.4 * w);
+        if (S.limp) quick('spine', 0.05 * Math.max(0, c), 0, 0.09 * Math.max(0, c));
+      }
+      const bob = (Math.abs(c) - 1) * G('bob') * w - (S.limp ? Math.max(0, -s) * 0.04 * w : 0);
+
+      // ---- gestes
+      if (act) {
+        actT += dt; const u = actT / actLen;
+        if (u >= 1) act = null;
+        else if (act === 'swing') {        // armé vers l'arrière, puis abattu
+          const k = u < 0.35 ? u / 0.35 : 1 - (u - 0.35) / 0.65, hit = u < 0.35 ? k : k * k;
+          quick('upperarmR', -2.3 * hit, 0, 0); quick('forearmR', u < 0.35 ? -1.1 * k : 0.2 * k); quick('chest', 0.12 * (u > 0.35 ? k : -k), (u < 0.35 ? -0.35 : 0.45) * k, 0); quick('spine', u > 0.35 ? 0.25 * k : 0);
+        } else if (act === 'hit') { const k = Math.sin(u * Math.PI); quick('spine', -0.3 * k, 0.25 * k, 0.1 * k); quick('head', -0.35 * k, -0.3 * k, 0); quick('upperarmL', -0.7 * k, 0, 0.4 * k); quick('upperarmR', -0.6 * k, 0, -0.4 * k); }
+        else if (act === 'point') { const k = Math.min(1, Math.sin(u * Math.PI) * 1.8); quick('upperarmR', -1.4 * k); quick('chest', 0, 0.15 * k, 0); }
+      }
+
+      // ---- la robe suit les jambes : devant avec la cuisse qui avance, derrière avec celle qui recule
+      if (S.mode !== 'carried') {
+        for (const side of ['L', 'R']) {
+          const th = bones['thigh' + side].tgt[0] + (fast['thigh' + side]?.[0] || 0), sh = bones['shin' + side].tgt[0] + (fast['shin' + side]?.[0] || 0);
+          const front = Math.min(0, th), back = Math.max(0, th);
+          quick('skirtF' + side, front * 0.92 + back * 0.25); quick('skirtB' + side, back * 0.9 + front * 0.3);
+          const drag = Math.sin(phase * 2 + 0.8) * 0.06 * w;
+          quick('hemF' + side, -front * 0.35 + drag); quick('hemB' + side, clamp(th + sh, 0, 1.1) * 0.3 - back * 0.2 + drag + run * 0.12 * w);
+        }
+        const sway = Math.sin(T * 0.9) * 0.012; for (const b of ['skirtFL', 'skirtFR', 'skirtBL', 'skirtBR']) quick(b, sway, 0, shift * 0.02);
+      }
+
+      // ---- application : pose lissée + mouvements rapides, dans le repère du personnage
+      const r = ease(9);
+      for (const n of names) {
+        const b = bones[n], f = fast[n];
+        for (let i = 0; i < 3; i++) b.cur[i] += (b.tgt[i] - b.cur[i]) * r;
+        q.setFromEuler(e.set(b.cur[0] + (f ? f[0] : 0), b.cur[1] + (f ? f[1] : 0), b.cur[2] + (f ? f[2] : 0), 'ZYX'));
+        b.bone.quaternion.copy(b.rest).multiply(b.inv).multiply(q).multiply(b.world);
+      }
+      for (let i = 0; i < 3; i++) bodyCur[i] += (bodyTgt[i] - bodyCur[i]) * ease(7);
+      tilt.position.set(0, bodyCur[0] + bob, bodyCur[1]);
+      tilt.rotation.x = bodyCur[2];
     },
   };
+  char.update(0, 0, 0);
+  return char;
 }

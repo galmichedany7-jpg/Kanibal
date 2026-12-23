@@ -1,6 +1,7 @@
 // KANIBAL — point d'entrée : scène, boucle de jeu, hub et menus.
 import * as THREE from 'three';
 import * as R from './rules.js';
+import './fonts.css';
 import './style.css';
 import './hub.css';
 import { buildWorld } from './world.js';
@@ -22,7 +23,7 @@ import { settings } from './settings.js';
 import { profiles } from './profile.js';
 import { createMenus, ROLES } from './hub.js';
 import { loadCharacter } from './characters.js';
-import { applyLook, DEFAULT_LOOK } from './cosmetics.js';
+import { applyLook, fullLook } from './cosmetics.js';
 
 // ?start&role=cult|exo&diff=…&cultists=3&seed=123 : la partie démarre directement (après « Recommencer »)
 const params = new URLSearchParams(location.search);
@@ -80,9 +81,18 @@ const torchDir = new THREE.Vector3(0, 0, -1);
 let torchOn = true, torchFlick = 0;
 const torchCfg = { flicker: true };
 
+// au menu, la lampe du caméscope éclaire le hall, ou le personnage quand on l'habille
+function hubLight(want) {
+  const at = preview.at;
+  torch.position.copy(camera.position); torch.position.y += 0.25;
+  if (at) torch.target.position.set(at.x, camera.position.y - 0.55, at.z);
+  else torch.target.position.copy(torch.position).addScaledVector(want, 5);
+  torch.intensity = at ? 9.5 * Math.max(1, camera.position.distanceTo(at)) ** 1.6 : 34 + Math.sin(t * 9) * Math.sin(t * 3.1) * 3;
+}
 function updateTorch(dt) {
   const want = new THREE.Vector3();
   camera.getWorldDirection(want);
+  if (state === 'hub' || state === 'brief') { hubLight(want); return; }
   torchDir.lerp(want, Math.min(1, dt * 14)).normalize();   // la lampe suit le regard avec un léger retard
   const right = new THREE.Vector3().crossVectors(want, camera.up).normalize();
   torch.position.copy(camera.position).addScaledVector(right, 0.18).add(new THREE.Vector3(0, -0.15, 0));
@@ -212,44 +222,82 @@ function updateStamp(dt) {
 
 // ---------------------------------------------------------------- aperçu du personnage (Personnaliser)
 const preview = (() => {
-  const cache = {}, light = new THREE.PointLight(0xffd8b0, 0, 6, 1.5);
+  const cache = {}, light = new THREE.PointLight(0xff4a30, 0, 6, 1.5);
+  const head = { d: 1.6, y: 1.58 }, FOCUS = { all: { d: 2.9, y: 0.95 }, mask: head, eyes: { d: 1.05, y: 1.63 }, extra: { d: 1.6, y: 1.68 }, hat: { d: 1.45, y: 1.66 }, face: { d: 1.05, y: 1.63 }, cross: { d: 1.7, y: 1.2 }, stole: { d: 2, y: 1.2 }, belt: { d: 1.6, y: 0.95 }, main: { d: 1.8, y: 1 }, dos: { d: 2.1, y: 1.2 } };
+  const BACK = new Set(['cult/dos', 'exo/motif']);
+  let want = FOCUS.all, now = { ...FOCUS.all }, spinTo = 0, turning = false, lastCat = null;
   scene.add(light);
   let cur = null, spin = 0, kind = null;
   const get = (r) => (cache[r] ||= loadCharacter(r === 'cult' ? 'secte' : 'exorciste').then((c) => { if (c) { c.root.visible = false; scene.add(c.root); } return c; }).catch(() => null));
   return {
     get active() { return !!kind; },
-    show(r, look) {
-      kind = r;
+    get at() { return cur && kind ? cur.root.position : null; },
+    show(r, look, cat) {
+      kind = r; want = FOCUS[cat] || FOCUS.all; spinTo = BACK.has(`${r}/${cat}`) ? Math.PI * 0.86 : 0;
+      if (cat !== lastCat) { spin = ((spin % 6.2832) + 9.4248) % 6.2832 - 3.1416; lastCat = cat; turning = true; }
       get(r).then((c) => {
         if (!c || kind !== r) return;
         if (cur && cur !== c) cur.root.visible = false;
         cur = c; applyLook(c, look); c.root.visible = true;
       });
     },
-    hide() { kind = null; if (cur) cur.root.visible = false; cur = null; light.intensity = 0; },
-    spin(dx) { spin += dx * 0.01; },
+    act(r) { if (cur && r === kind) cur.play(r === 'cult' ? 'point' : 'swing'); },
+    hide() { if (!kind) return; kind = null; if (cur) cur.root.visible = false; cur = null; light.intensity = 0; camera.fov = settings.get().fov; camera.updateProjectionMatrix(); },
+    spin(dx) { spin += dx * 0.01; turning = false; },
     update(t, dt) {
       if (!cur) return;
+      const k = Math.min(1, dt * 5);
+      for (const x in want) now[x] += (want[x] - now[x]) * k;
+      if (turning) spin += (spinTo - spin) * k;
+      if (Math.abs(camera.fov - 40) > 0.1) { camera.fov = 40; camera.updateProjectionMatrix(); }
       const f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
-      const r = new THREE.Vector3(-f.z, 0, f.x);
-      const p = camera.position.clone().addScaledVector(f, 2.2).addScaledVector(r, -0.3);
+      const r = new THREE.Vector3(-f.z, 0, f.x), half = Math.tan(20 * Math.PI / 180) * now.d;
+      const p = camera.position.clone().addScaledVector(f, now.d).addScaledVector(r, -0.2 * half * camera.aspect);   // entre le menu et le panneau
       p.y = player.pos.y;
+      player.pitch = Math.atan2(now.y + player.pos.y - camera.position.y, now.d);
       cur.root.position.copy(p);
-      cur.root.rotation.y = Math.atan2(-f.x, -f.z) + spin + Math.sin(t * 0.4) * 0.25;
+      cur.root.rotation.y = Math.atan2(-f.x, -f.z) + spin + Math.sin(t * 0.5) * 0.18;
       cur.update(t, dt, 0);
-      light.position.copy(p).addScaledVector(f, -1.2).addScaledVector(r, -0.6).setY(p.y + 2);
-      light.intensity = 9;
+      light.position.copy(p).addScaledVector(f, 0.9).addScaledVector(r, 0.8).setY(p.y + 2);   // contre-jour rouge
+      light.intensity = 14;
     },
   };
 })();
 
 // ---------------------------------------------------------------- menus
+let hubGlitch = 0;
+// le plan du menu : la baignoire du rituel, filmée du côté où il y a le plus de recul
+const tubShot = (() => {
+  const c = world.ritual?.pos; if (!c) return { pos: world.spawn.pos, yaw: world.spawn.yaw, pitch: 0.08 };
+  scene.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), from = new THREE.Vector3(c.x, c.y + 1.35, c.z), dir = new THREE.Vector3(); let best = 0, a0 = 0;
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * Math.PI * 2; let d = 4; ray.far = 4;
+    for (const [y, da] of [[1.75, 0], [1.35, 0.16], [1.35, -0.16], [0.95, 0]]) {   // dégagé en haut, en bas et sur les côtés
+      from.y = c.y + y; ray.set(from, dir.set(Math.sin(a + da), 0, Math.cos(a + da)));
+      d = Math.min(d, ray.intersectObject(world.group, true)[0]?.distance ?? 4);
+    }
+    if (d > best) { best = d; a0 = a; }
+  }
+  const d = Math.min(best - 0.35, 2.8);
+  return { pos: new THREE.Vector3(c.x + Math.sin(a0) * d, c.y, c.z + Math.cos(a0) * d), yaw: a0, pitch: -Math.atan2(0.85, d) };
+})();
+let hubAt = null;
+function hubCamera() {
+  const at = preview.active ? world.spawn : tubShot;
+  if (hubAt !== at) { hubAt = at; player.teleport(at.pos, at.yaw); }
+  if (preview.active) return;   // l'aperçu règle lui-même la hauteur du regard
+  player.yaw = at.yaw - 0.46 + Math.sin(t * 0.11) * 0.09; player.pitch = at.pitch + Math.sin(t * 0.17) * 0.03;   // la baignoire est à gauche du panneau
+}
+// au menu, la nuit est plus claire qu'en partie : on doit voir le manoir derrière les textes
+function hubMood(on) { hemiLight.intensity = on ? 1.6 : 0.06; hemiLight.color.set(on ? 0x5a6a90 : 0x1c2436); scene.fog.density = on ? 0.018 : 0.042; }
 const voice = createVoiceMeter(player);   // jauge du chat vocal de proximité (à gauche)
 let proximity = null;                      // voix des autres en 3D (proximity.js), créé avec la partie
 const go = (q) => { const u = new URLSearchParams(q); if (debug) u.set('debug', ''); location.search = u.toString().replace(/=(&|$)/g, '$1'); };
 const runParams = (o, keepSeed) => ({ start: '', role: o.role, diff: o.diff, cultists: o.cultists, ...(keepSeed ? { seed } : {}) });
 const menus = createMenus({
   sound, voice, preview, seed,
+  onView: () => { hubGlitch = 0.7; },   // la bande saute quand on change d'écran
   onPlay(o) {
     if (o.seed && (+o.seed >>> 0) !== seed) { go({ ...runParams(o), seed: +o.seed >>> 0 }); return; }
     menus.hideHub();
@@ -263,8 +311,9 @@ const menus = createMenus({
 
 function startGame(o) {
   opts = o; role = o.role;
+  hubMood(false);
   nav = buildNav(world);
-  const look = profiles.active?.look || DEFAULT_LOOK;
+  const look = fullLook(profiles.active?.look);
   const common = { scene, camera, player, world, sound, seed, nav, grid: player.grid, difficulty: o.diff, look, lock: () => lock(), unlock: () => document.exitPointerLock?.(), torchOn: () => torchOn, onEnd };
   // départ « multijoueur » : la secte groupée dans une pièce du manoir, l'exorciste devant la maison
   if (role === 'cult' && o.net) {   // en ligne : tous les membres dans la même pièce (même tirage chez tout le monde), côte à côte
@@ -283,7 +332,7 @@ function startGame(o) {
     scene.fog.density = V.fog; hemiLight.intensity = V.ambient; hemiLight.color.set(0x2a3448);
     torch.distance = V.torchRange; torch.angle = V.torchAngle; torchPower = V.torchPower; torch.shadow.camera.far = V.torchRange;
   }
-  godCtx.game = game;
+  godCtx.game = game; if (preview.active) preview.hide();
   document.body.classList.toggle('exo', role === 'exo');
   game.drawHud();
   setState('play');
@@ -413,8 +462,7 @@ function frame(now) {
     proximity?.update(dt, player);
   } else if (state === 'hub' || state === 'brief') {
     // au menu : la caméra respire doucement dans le hall
-    if (!preview.active) { player.yaw = world.spawn.yaw + Math.sin(t * 0.08) * 0.5; player.pitch = 0.08 + Math.sin(t * 0.13) * 0.04; }
-    else player.pitch += (-0.12 - player.pitch) * Math.min(1, dt * 3);
+    hubCamera();
     player.applyCamera(dt);
     preview.update(t, dt);
   } else if (state === 'end' || state === 'pause') voice.update(dt, false);
@@ -424,7 +472,7 @@ function frame(now) {
   updateTorch(dt);
   sound.update(dt, camera, world.dripPos, world.envAt(player.pos));
   updateStamp(dt);
-  vhs.render(scene, camera, t, state === 'hub' || state === 'brief' ? 0.15 : state === 'play' ? (game?.glitch || 0) : 0);
+  vhs.render(scene, camera, t, state === 'hub' || state === 'brief' ? 0.1 + (hubGlitch = Math.max(0, hubGlitch - dt * 2)) : state === 'play' ? (game?.glitch || 0) : 0);
   if (import.meta.env.DEV && window.__grab) { const g = window.__grab; window.__grab = null; g(renderer.domElement.toDataURL('image/jpeg', 0.85)); }   // dev : image du jeu pour l'export Figma
 
   fpsAcc += dt; fpsN++;
@@ -479,7 +527,7 @@ player.teleport(world.spawn.pos, world.spawn.yaw);
 schedule();
 
 if (params.has('net')) {
-  state = 'hub';
+  state = 'hub'; hubMood(true);
   enterOnline();
 } else if (params.has('start')) {
   const o = { role: params.get('role') === 'exo' ? 'exo' : 'cult', diff: params.get('diff') || 'normal', cultists: +(params.get('cultists') || 3), seedNum: seed };
@@ -487,6 +535,6 @@ if (params.has('net')) {
   state = 'brief';
   menus.showBriefing(o, () => startGame(o));
 } else {
-  state = 'hub';
+  state = 'hub'; hubMood(true);
   menus.showHub(params.has('join') ? 'online' : 'play');   // ?join=CODE : lien d'invitation
 }

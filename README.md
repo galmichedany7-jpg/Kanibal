@@ -11,6 +11,8 @@ La conception complète est dans [GDD.md](GDD.md).
 
 **Version : 1.0 — le multijoueur** : menu « En ligne », salons à code (1 exorciste, 1 à 5 membres de la secte), serveur Node dans `server/`, chat vocal de proximité, reprise de place après une coupure. Installation, compte KSV et état des tests : [MULTIJOUEUR.md](MULTIJOUEUR.md). Le mode dieu est coupé en ligne.
 
+**Depuis la 1.0 (à tester)** : interface refaite sur l'idée d'une cassette retrouvée (étiquettes manuscrites, textes de magnétoscope, briefing sur papier), menu filmé devant la baignoire, personnages au nouveau squelette de 25 os avec poses (à terre, en cage, porté sur l'épaule, boiterie, coup, bénédiction), personnalisation élargie avec vignettes 3D, et `npm run heberger` pour les tests entre amis.
+
 **Retours de test (v0.9)** :
 - **exorciste** : un seul outil en main (le crucifix, clic) ; **1 · 2 · 3 seulement devant un membre en cage** pour choisir la blessure (jambe, œil, bouche) ; la **ligne de sel** paralyse vraiment qui la franchit (testée à chaque image, sur le trajet) ; 30 s pour porter un membre jusqu'à une cage (16 avant), avec le décompte à l'écran ;
 - **œil perdu** : une moitié de l'écran (gauche ou droite, au hasard) devient entièrement noire ; les textes restent lisibles ;
@@ -48,6 +50,7 @@ La conception complète est dans [GDD.md](GDD.md).
 |---|---|
 | `npm install` | installe Three.js, Vite et Electron (une seule fois) |
 | `npm run app` | compile le jeu et l'ouvre dans sa fenêtre (F11 : plein écran) |
+| `npm run heberger` | compile le jeu et héberge un test multijoueur depuis ce PC, sans compte KSV (`-- --lien` : lien internet temporaire) ; voir [MULTIJOUEUR.md](MULTIJOUEUR.md) |
 | `npm run dev` | version navigateur sur http://localhost:5173, rechargée à chaque modification |
 
 ## Le hub (menu principal)
@@ -55,7 +58,7 @@ La conception complète est dans [GDD.md](GDD.md).
 `src/hub.js` (écrans) + `src/hub.css` (style) ; `src/profile.js` (profils) ; `src/settings.js` (réglages).
 
 - **Jouer** : choisir le rôle (secte / exorciste), la difficulté (Paisible = sans exorciste, Facile, Normal, Cauchemar), le nombre de membres de la secte (mode exorciste) et, au besoin, une graine. Sans graine, la partie se lance tout de suite dans le domaine affiché derrière le menu.
-- **Personnaliser** : bure, masque et accessoire de la secte ; soutane, étole et crucifix de l'exorciste. Aperçu 3D (glisser la souris pour tourner). Les éléments se débloquent avec le niveau du profil.
+- **Personnaliser** : secte (bure, motif, masque, accessoire, yeux, objet en main, dos) ; exorciste (soutane, motif, étole, crucifix, chapeau, visage, ceinture). Vignettes 3D, aperçu en pied (glisser la souris pour tourner), tenue au hasard ou tenue simple. Le crucifix choisi est aussi celui qu'on tient en jeu. Les éléments se débloquent avec le niveau du profil.
 - **Profil** : pseudo, emblème, niveau et expérience, statistiques, dernières parties, plusieurs profils sur la même machine, **export / import par code** pour changer d'ordinateur. Avec un compte KSV, le profil est aussi gardé par le serveur.
 - **Paramètres** (aussi dans la pause) : sensibilité et inversion de la souris, champ de vision, volume général et d'ambiance, sensibilité du micro avec test en direct, micro ouvert ou **appuyer pour parler (B)**, qualité (ombres), filtre caméscope (normal / léger / désactivé), luminosité, taille de l'interface, bulles d'aide, infos techniques.
 - **Pause (Échap)** : Reprendre, Paramètres, Commandes, Recommencer (même domaine), Quitter la partie (retour au hub), Quitter le jeu (application).
@@ -122,7 +125,7 @@ Fichiers `src/assets/personnages/<nom>.glb`, chargés par `src/characters.js` (`
 - **exorciste** : modèle unique (vieux prêtre, soutane, étole violette) ;
 - **secte** : modèle de base (robe à capuche en lin gris clair, facile à teinter) qui servira de support à la personnalisation.
 
-Ils ont un squelette simple (bassin, colonne, tête, bras, jambes) ; la marche et la respiration sont calculées dans `characters.js` (`GAIT`). Mode dieu (F2) → « Faire apparaître devant moi ».
+Ils ont un squelette de 25 os (`outils/rig.py`) ; marche, poses et gestes sont calculés dans `characters.js` : `set({ mode, crouch, limp, carry… })` et `play('swing' | 'hit' | 'point')`. Mode dieu (F2) → « Faire apparaître devant moi », « Tenues au hasard », « Pose suivante ». Galerie de toutes les apparences : `npm run dev` puis `http://localhost:5173/outils/galerie.html`.
 
 Nouveau personnage à partir d'un modèle Krea (personnage debout, bras légèrement écartés) :
 
@@ -149,6 +152,8 @@ Nouveau personnage à partir d'un modèle Krea (personnage debout, bras légère
 | `src/exogame.js` | jouer l'exorciste contre la secte IA |
 | `src/nav.js` · `src/bot.js` | carte de navigation du domaine (A*) et corps des personnages IA |
 | `src/cosmetics.js` · `src/profile.js` | apparences et niveaux de déblocage · profils, expérience |
+| `src/thumbs.js` · `src/fonts.css` | vignettes 3D des apparences · polices du jeu (libres, fournies avec le jeu) |
+| `outils/heberger.mjs` | héberger un test multijoueur depuis ce PC |
 | `src/settings.js` | réglages du joueur (enregistrés) |
 | `src/godmode.js` | panneau du mode dieu (F2) |
 | `electron/main.cjs` | fenêtre de l'application |

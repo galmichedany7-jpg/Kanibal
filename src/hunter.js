@@ -98,6 +98,8 @@ export function createHunter({ world, nav, grid, scene, player, sound, difficult
 
   // ---------------------------------------------------------------- boucle
   function update(dt, t) {
+    bot.pose = s.stunned > 0 ? 'stunned' : s.mode === 'bless' && s.blessT > 0 ? 'bless' : s.windKind === 'cross' ? 'aim' : 'stand';
+    bot.model?.set({ carry: s.mode === 'carry' });
     // projectiles d'eau bénite
     for (const p of projectiles) {
       p.m.position.addScaledVector(p.v, dt); p.life -= dt;

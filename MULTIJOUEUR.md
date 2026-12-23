@@ -63,6 +63,20 @@ Un seul port sert à la fois l'HTTP (`/health`, `/config` et, si besoin, le jeu 
   - redémarrer le serveur coupe les parties en cours ;
   - la voix est directe entre joueurs : chacun peut donc voir l'adresse IP des autres.
 
+## Tester entre amis, sans le serveur du studio
+
+Depuis le PC qui héberge (Node 18 ou plus) :
+
+| Commande | Pour qui | Voix |
+|---|---|---|
+| `npm run heberger` | joueurs sur le même réseau (Wi-Fi ou câble), à l'adresse affichée | non : les navigateurs bloquent le micro sans HTTPS, sauf sur le PC qui héberge |
+| `npm run heberger -- --lien` | joueurs par internet, avec un lien `https://….trycloudflare.com` | oui |
+
+- Le lien demande **cloudflared** : `winget install Cloudflare.cloudflared`. Il change à chaque lancement et s'arrête avec la fenêtre (Ctrl + C). Toute personne qui a le lien peut entrer.
+- Tout le monde joue en invité. Les résultats et les retours vont dans `server/data/`.
+- Si Windows demande d'autoriser Node sur le réseau privé, il faut accepter, sinon les autres PC ne se connectent pas.
+- Le mode `--lien` n'a pas encore été essayé.
+
 ## Jouer
 1. Menu **En ligne** → Se connecter (l'adresse du serveur est déjà remplie si le jeu est servi par lui).
 2. Un joueur crée le salon et donne le **code à 5 lettres**, ou le lien d'invitation (`https://…/?join=CODE`).

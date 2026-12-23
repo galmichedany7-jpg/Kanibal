@@ -1,6 +1,6 @@
 // Profils de joueur, gardés sur cette machine : pseudo, emblème, expérience, statistiques, apparence.
 // (Les comptes en ligne viendront avec le serveur multijoueur : un profil s'exporte en code pour changer de PC.)
-import { DEFAULT_LOOK, CULT, EXO } from './cosmetics.js';
+import { DEFAULT_LOOK, fullLook, CULT, EXO } from './cosmetics.js';
 
 const KEY = 'kanibal.profiles.v1';
 export const EMBLEMS = ['☩', '⛧', '✠', '☠', '♆', '⚶', '☽', '✝', '⚚', '◉', '✶', '⌘'];
@@ -51,7 +51,7 @@ export const profiles = {
     const p = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
     if (!p || typeof p.name !== 'string' || typeof p.xp !== 'number') throw new Error('code invalide');
     p.id = Math.random().toString(36).slice(2, 10);
-    p.stats = { ...blankStats(), ...p.stats }; p.look = { ...DEFAULT_LOOK, ...p.look };
+    p.stats = { ...blankStats(), ...p.stats }; p.look = fullLook(p.look);
     store.list.push(p); store.active = p.id; save();
     return p;
   },
@@ -87,7 +87,7 @@ export const profiles = {
     const after = levelOf(p.xp);
     const unlocked = [];
     if (after > before) {
-      for (const [cat, list] of [['Secte', CULT.robe], ['Secte', CULT.mask], ['Secte', CULT.extra], ['Secte', CULT.eyes], ['Exorciste', EXO.coat], ['Exorciste', EXO.stole], ['Exorciste', EXO.cross], ['Exorciste', EXO.hat]]) {
+      for (const [cat, list] of [...Object.values(CULT).map((l) => ['Secte', l]), ...Object.values(EXO).map((l) => ['Exorciste', l])]) {
         for (const it of list) if (it.lvl > before && it.lvl <= after) unlocked.push(`${cat} : ${it.name}`);
       }
     }

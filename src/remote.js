@@ -86,9 +86,19 @@ class Remote {
       m.root.visible = shown;
       m.root.position.copy(this.pos);
       m.root.rotation.set(0, this.yaw + Math.PI, 0);
-      if (this.state === 'down') { m.root.rotation.x = -Math.PI / 2; m.root.position.y += 0.25; }
-      m.update(t, dt, this.state === 'down' || this.state === 'caged' ? 0 : this.speed);
-      if (this.crouch && shown && this.state === 'free') m.root.scale.set(1, 0.78, 1); else m.root.scale.set(1, 1, 1);
+      if (this.state === 'carried' && this.carrier?.shown) {   // sur l'épaule droite de l'exorciste, tête dans son dos
+        const c = this.carrier, sx = Math.cos(c.yaw) * 0.2, sz = -Math.sin(c.yaw) * 0.2;
+        m.root.visible = true;
+        m.root.position.set(c.pos.x + sx, c.pos.y + 1.5, c.pos.z + sz);
+        m.root.rotation.y = c.yaw;
+      }
+      if (this.hitSeen !== this.extra.hn && this.extra.hn != null) { if (this.hitSeen != null && this.extra.hn > this.hitSeen) m.play('hit'); this.hitSeen = this.extra.hn; }
+      if (this.swingSeen !== this.extra.sw && this.extra.sw != null) { if (this.swingSeen != null) m.play('swing'); this.swingSeen = this.extra.sw; }
+      m.set({
+        mode: ['down', 'caged', 'carried'].includes(this.state) ? this.state : this.blessing ? 'bless' : 'stand',
+        crouch: this.crouch, pitch: this.pitch, torch: this.torch, carry: !!this.carry, limp: this.injuries.leg,
+      });
+      m.update(t, dt, this.speed);
     }
     // lampe : dans le sens du regard
     const on = shown && this.torch && this.state !== 'down';
@@ -138,7 +148,12 @@ export function createRemotes({ scene, sound, world, net, roster, role }) {
     get(id) { return map.get(id); },
     get exo() { for (const r of map.values()) if (r.role === 'exo') return r; return null; },
     get cult() { return [...map.values()].filter((r) => r.role === 'cult'); },
-    update(dt, t) { const now = net.now(); for (const r of map.values()) r.update(dt, t, now); },
+    update(dt, t) {
+      const now = net.now();
+      const exo = [...map.values()].find((r) => r.role === 'exo');
+      if (exo) exo.update(dt, t, now);     // d'abord le porteur, puis celui qu'il porte
+      for (const r of map.values()) if (r !== exo) { r.carrier = exo && exo.carry === r.id ? exo : null; r.update(dt, t, now); }
+    },
     dispose() { off.forEach((f) => f()); for (const r of map.values()) r.dispose(); map.clear(); },
   };
 }

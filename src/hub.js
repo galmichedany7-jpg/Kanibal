@@ -2,7 +2,8 @@
 // pause (Échap), briefing avant la partie et écran de fin (expérience gagnée, déblocages).
 import { settings, SETTINGS_UI } from './settings.js';
 import { profiles, EMBLEMS, levelOf, xpFor, MAX_LEVEL } from './profile.js';
-import { CULT, EXO, DEFAULT_LOOK } from './cosmetics.js';
+import { CULT, EXO, DEFAULT_LOOK, fullLook } from './cosmetics.js';
+import { fillThumbs } from './thumbs.js';
 import { DIFFICULTIES, VERSION, END_REASON } from './rules.js';
 import { net, Net, defaultServer } from './net.js';
 import { feedback } from './feedback.js';
@@ -16,24 +17,34 @@ const hex = (c) => `#${(c ?? 0x888888).toString(16).padStart(6, '0')}`;
 export const ROLES = {
   cult: {
     name: 'LA SECTE', icon: '⛧',
-    pitch: 'Nourrissez le cadavre de la baignoire avant l’aube. Fouillez le domaine, rapportez la viande, sacrifiez-vous s’il le faut — et ne croisez pas l’exorciste.',
+    pitch: 'Fouillez le domaine, rapportez la viande au cadavre de la baignoire avant l’aube. Et ne croisez pas l’exorciste.',
     goal: (o) => `Apporter la viande au cadavre avant la fin de la cassette (15 min).${o.diff === 'paisible' ? '' : ' L’exorciste arrive au bout d’un moment : cachez-vous, éteignez la lampe, fuyez.'}`,
   },
   exo: {
     name: "L'EXORCISTE", icon: '✝',
-    pitch: 'Une secte nourrit un cadavre dans le manoir. Frappez ses membres, enfermez-les dans les cages de purification, bénissez la baignoire. Tenez jusqu’à l’aube.',
+    pitch: 'Une secte nourrit un cadavre. Frappez ses membres, enfermez-les, bénissez la baignoire. Tenez jusqu’à l’aube.',
     goal: (o) => o.net ? 'La secte nourrit le cadavre. Enfermez tous ses membres ou tenez 15 minutes.' : `${o.cultists || 3} membres de la secte (joués par l’ordinateur) nourrissent le cadavre. Enfermez-les tous ou tenez 15 minutes.`,
   },
 };
 const KEYS = {
   common: [['Z Q S D', 'se déplacer'], ['Souris', 'regarder'], ['Maj', 'courir'], ['Ctrl / C', "s'accroupir"], ['Espace', 'sauter'], ['F', 'lampe torche'], ['V', 'couper le micro'], ['B', 'parler (si « appuyer pour parler »)'], ['Échap', 'pause']],
-  cult: [['E', 'ramasser · fouiller (maintenir) · nourrir'], ['1…5 / molette', 'choisir un objet'], ['Clic / R', 'utiliser l’objet'], ['G', 'lâcher'], ['X', 'se sacrifier (à la baignoire)'], ['Q', 'sentir le cadavre'], ['T', 'se cacher dans une armoire, un cercueil']],
+  cult: [['E', 'ramasser · fouiller (maintenir) · nourrir'], ['1 à 5 / molette', 'choisir un objet'], ['Clic / R', 'utiliser l’objet'], ['G', 'lâcher'], ['X', 'se sacrifier (à la baignoire)'], ['Q', 'sentir le cadavre'], ['T', 'se cacher dans une armoire, un cercueil']],
   exo: [['Clic / R', 'frapper au crucifix (2 coups : à terre)'], ['1 · 2 · 3', 'devant une cage : blesser (jambe · œil · bouche)'], ['E', 'porter un corps · l’enfermer · fouiller une cachette · bénir'], ['Q', 'prière (révèle la secte)'], ['G', 'ligne de sel'], ['T', 'le double (puis échanger)']],
   dev: [['F2', 'mode dieu (outils de test)'], ['N', 'marche · vol · noclip'], ['F3', 'infos techniques']],
 };
+const STEPS = {
+  cult: ['<b>Fouillez</b> les meubles : la viande est cachée partout dans le domaine.', '<b>Nourrissez</b> le cadavre de la baignoire avant la fin de la bande (15 min).', '<b>Cachez-vous</b>, éteignez la lampe, parlez bas : l’exorciste vous entend.'],
+  exo: ['<b>Traquez</b> la secte et frappez : au dernier coup, le membre s’effondre.', '<b>Portez-le</b> jusqu’à une cage de purification et enfermez-le.', '<b>Bénissez</b> la baignoire pour retarder le rituel, et tenez jusqu’à l’aube.'],
+};
+// une cassette VHS : l'étiquette manuscrite dit le rôle, les bobines tournent quand elle est choisie
+const cassette = (r, line) => `<span class="vhs ${r}"><span class="lab"><i>${line}</i><b>${r === 'cult' ? 'La secte' : 'L’exorciste'}</b></span><span class="win"><u></u><u></u></span></span>`;
+const CATS = {
+  cult: [['robe', 'Bure'], ['motif', 'Motif'], ['mask', 'Masque'], ['eyes', 'Yeux'], ['extra', 'Coiffe'], ['main', 'Main gauche'], ['dos', 'Dos']],
+  exo: [['coat', 'Soutane'], ['motif', 'Motif'], ['stole', 'Étole'], ['cross', 'Crucifix'], ['hat', 'Chapeau'], ['face', 'Visage'], ['belt', 'Ceinture']],
+};
 export function controlsHTML(role = null) {
   const block = (title, list) => `<div class="kb"><h4>${title}</h4>${list.map(([k, v]) => `<div><b>${k.split(' / ').map((x) => `<kbd>${x}</kbd>`).join(' / ')}</b><span>${v}</span></div>`).join('')}</div>`;
-  return `<div class="kbs">${block('Déplacements', KEYS.common)}${!role || role === 'cult' ? block('La secte', KEYS.cult) : ''}${!role || role === 'exo' ? block("L'exorciste", KEYS.exo) : ''}${block('Tests', KEYS.dev)}</div>`;
+  return `<div class="kbs">${block('Déplacements', KEYS.common)}${!role || role === 'cult' ? block('La secte', KEYS.cult) : ''}${!role || role === 'exo' ? block("L'exorciste", KEYS.exo) : ''}${role ? '' : block('Tests', KEYS.dev)}</div>`;
 }
 
 // ---------------------------------------------------------------- panneau des réglages (hub et pause)
@@ -80,7 +91,7 @@ export function settingsPanel(root, { voice } = {}) {
 }
 
 // ---------------------------------------------------------------- le hub
-export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart, onQuitToHub, onOnlineStart, seed }) {
+export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart, onQuitToHub, onOnlineStart, onView, seed }) {
   const root = document.createElement('div');
   root.id = 'ui';
   document.body.appendChild(root);
@@ -92,21 +103,21 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   root.innerHTML = `
     <div id="hub" class="ui-screen" hidden>
       <header>
-        <div class="logo"><h1 class="glitch" data-text="KANIBAL">KANIBAL</h1><p>bande retrouvée n°1 — manoir Vasseur</p></div>
+        <div class="logo"><h1 data-text="KANIBAL">KANIBAL</h1><p class="sticker">bande n°1 — manoir Vasseur</p></div>
         <button class="chip" data-nav="profile" title="Votre profil"></button>
       </header>
-      <nav>
-        <button data-nav="play"><i>▶</i>Jouer</button>
-        <button data-nav="online"><i>⛧</i>En ligne</button>
-        <button data-nav="custom"><i>☩</i>Personnaliser</button>
-        <button data-nav="profile"><i>◉</i>Profil</button>
-        <button data-nav="settings"><i>⚙</i>Paramètres</button>
-        <button data-nav="keys"><i>⌨</i>Commandes</button>
-        <button data-nav="credits"><i>✶</i>Crédits</button>
-        <button data-nav="quit" class="quit"><i>⏻</i>${IS_APP ? 'Quitter' : 'Quitter (fermer l’onglet)'}</button>
+      <nav aria-label="Menu principal">
+        <button data-nav="play">Jouer</button>
+        <button data-nav="online">En ligne</button>
+        <button data-nav="custom">Personnaliser</button>
+        <button data-nav="profile">Profil</button>
+        <button data-nav="settings">Paramètres</button>
+        <button data-nav="keys">Commandes</button>
+        <button data-nav="credits">Crédits</button>
+        <button data-nav="quit" class="quit">Quitter</button>
       </nav>
       <main></main>
-      <footer><span>Kanibal ${VERSION} · solo et multijoueur en ligne</span><span data-seed></span></footer>
+      <footer><span class="osd"><kbd>↑ ↓ ← →</kbd> choisir <kbd>Entrée</kbd> valider <kbd>Échap</kbd> retour</span><span>v${VERSION}</span><span data-seed></span></footer>
     </div>
     <div id="modal" class="ui-modal" hidden></div>
     <div id="pause" class="ui-screen ui-pause" hidden></div>
@@ -114,7 +125,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
     <div id="end" class="ui-screen" hidden></div>`;
   const $ = (s) => root.querySelector(s);
   const hub = $('#hub'), main = $('#hub main'), modal = $('#modal'), pauseEl = $('#pause'), briefEl = $('#briefing'), endEl = $('#end');
-  $('[data-seed]').textContent = `domaine affiché : graine ${seed}`;
+  $('[data-seed]').textContent = `domaine n° ${seed}`;
   let settingsUI = null;
   const freeSettings = () => { settingsUI?.dispose(); settingsUI = null; };
 
@@ -130,12 +141,12 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   // -------------------------------------------------------------- vues
   // -------------------------------------------------------------- en ligne : serveur, code du salon, rôles, lancement
   let netErr = '', netBusy = false, joinCode = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 5);
-  const myLook = () => profiles.active?.look || DEFAULT_LOOK;
+  const myLook = () => fullLook(profiles.active?.look);
   // profil du compte KSV : s'il est plus avancé que celui de cet ordinateur, on le reprend
   function cloudProfile() {
     const c = net.profile; if (!c || typeof c.xp !== 'number') return;
     if (!profiles.active) profiles.create(net.me.name, EMBLEMS[0]);
-    if (c.xp > profiles.active.xp) { profiles.update((p) => { p.xp = c.xp; p.stats = { ...p.stats, ...c.stats }; p.look = { ...p.look, ...c.look }; if (Array.isArray(c.history)) p.history = c.history; }); chip(); }
+    if (c.xp > profiles.active.xp) { profiles.update((p) => { p.xp = c.xp; p.stats = { ...p.stats, ...c.stats }; p.look = fullLook({ cult: { ...p.look?.cult, ...c.look?.cult }, exo: { ...p.look?.exo, ...c.look?.exo } }); if (Array.isArray(c.history)) p.history = c.history; }); chip(); }
   }
   async function netConnect() {
     const url = (main.querySelector('[data-neturl]')?.value || '').trim() || defaultServer();
@@ -154,6 +165,14 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   net.on('error', (m) => { netErr = m.msg; if (m.code === 'kicked') net.room = null; redraw(); });
   net.on('start', (m) => { if (!hub.hidden && net.room?.phase === 'lobby') onOnlineStart?.(m); });
 
+  // les 6 places du salon : 1 exorciste, 5 membres de la secte
+  function slots(room, host) {
+    const card = (p) => `<div class="pslot ${p.role}${p.id === net.me.id ? ' me' : ''}${p.ready || p.id === room.host ? ' ready' : ''}"><span class="ic">${ROLES[p.role].icon}</span><b>${esc(p.name)}</b>
+      <small>${p.id === room.host ? 'HÔTE' : p.ready ? 'PRÊT' : 'pas prêt'}${p.id === net.me.id ? ' · vous' : ''}</small>${host && p.id !== net.me.id && room.phase === 'lobby' ? `<button class="small ghost" data-kick="${esc(p.id)}">Retirer</button>` : ''}</div>`;
+    const list = (r, n) => { const L = room.players.filter((p) => p.role === r); return L.map(card).join('') + `<div class="pslot ${r} empty"><span class="ic">${ROLES[r].icon}</span><b>place libre</b><small>${r === 'exo' ? 'exorciste' : 'secte'}</small></div>`.repeat(Math.max(0, n - L.length)); };
+    return list('exo', 1) + list('cult', 5);
+  }
+
   const views = {
     online() {
       const room = net.room, err = netErr ? `<p class="neterr">${esc(netErr)}</p>` : '';
@@ -161,14 +180,14 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
         main.innerHTML = `<h2>En ligne</h2>
           <p>1 exorciste contre 1 à 5 membres de la secte, avec le chat vocal de proximité.</p>${err}
           <div class="opts"><div class="opt"><label>Serveur</label><div class="seedrow"><input class="wide" data-neturl value="${esc(defaultServer())}" spellcheck="false"><small>Adresse donnée par le studio. En local : ws://adresse-du-PC:8080/ws</small></div></div></div>
-          <div class="go"><button class="big" data-netgo ${netBusy ? 'disabled' : ''}>${netBusy ? 'CONNEXION…' : '▶ SE CONNECTER'}</button><span class="mp">${profiles.active ? `Pseudo : ${esc(profiles.active.name)}` : 'Sans profil, vous serez « Invité ».'}</span></div>`;
+          <div class="go"><button class="big" data-netgo ${netBusy ? 'disabled' : ''}>${netBusy ? 'Connexion…' : 'Se connecter'}</button><span class="mp">${profiles.active ? `Pseudo : ${esc(profiles.active.name)}` : 'Sans profil, vous serez « Invité ».'}</span></div>`;
         return;
       }
       if (!room) {
         main.innerHTML = `<h2>En ligne</h2><p>Connecté : <b>${esc(net.me.name)}</b> ${net.me.guest ? '(invité)' : '(compte KSV)'}.</p>${err}
           <div class="opts">
-            <div class="opt"><label>Créer un salon</label><div class="seedrow"><button class="big" data-mk>+ CRÉER</button><small>Vous recevez un code à donner à vos amis.</small></div></div>
-            <div class="opt"><label>Rejoindre</label><div class="seedrow"><input data-code placeholder="CODE" maxlength="5" value="${esc(joinCode)}" spellcheck="false"><button class="big" data-joingo>REJOINDRE</button></div></div>
+            <div class="opt"><label>Créer un salon</label><div class="seedrow"><button class="big" data-mk>Créer</button><small>Vous recevez un code à donner à vos amis.</small></div></div>
+            <div class="opt"><label>Rejoindre</label><div class="seedrow"><input data-code placeholder="CODE" maxlength="5" value="${esc(joinCode)}" spellcheck="false"><button class="big" data-joingo>Rejoindre</button></div></div>
           </div>
           <div class="row2"><button class="ghost small" data-netoff>Se déconnecter</button></div>`;
         return;
@@ -178,14 +197,14 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
       const why = room.phase !== 'lobby' ? 'La partie précédente se termine…' : exos !== 1 ? 'Il faut un exorciste.' : cult < 1 ? 'Il faut au moins un membre de la secte.' : wait.length ? `On attend : ${wait.map((p) => p.name).join(', ')}.` : '';
       const link = /^https?:/.test(location.protocol) ? `${location.origin}${location.pathname}?join=${room.code}` : '';
       main.innerHTML = `<h2>Salon <span class="code">${esc(room.code)}</span></h2>${err}
-        <div class="accts">${room.players.map((p) => `<div class="${p.id === net.me.id ? 'on' : ''}"><span class="em">${ROLES[p.role].icon}</span><b>${esc(p.name)}${p.id === room.host ? ' · hôte' : ''}</b><small>${ROLES[p.role].name} · ${p.id === room.host ? 'lance la partie' : p.ready ? 'PRÊT' : 'pas prêt'}</small>${host && p.id !== net.me.id && room.phase === 'lobby' ? `<button class="small ghost" data-kick="${esc(p.id)}">Retirer</button>` : ''}</div>`).join('')}</div>
+        <div class="slots">${slots(room, host)}</div>
         <div class="opts">
           <div class="opt"><label>Votre rôle</label><div class="seg">${['cult', 'exo'].map((r) => `<button class="${me.role === r ? 'on' : ''}" data-nrole="${r}">${ROLES[r].icon} ${ROLES[r].name}</button>`).join('')}</div></div>
           <div class="opt"><label>Difficulté</label><div class="seg">${Object.entries(DIFFICULTIES).filter(([k]) => k !== 'paisible').map(([k, d]) => `<button class="${room.settings.difficulty === k ? 'on' : ''}" ${host ? `data-ndiff="${k}"` : 'disabled'}>${d.name}</button>`).join('')}</div>
             <p class="desc">${{ facile: 'La secte encaisse 3 coups avant de tomber.', normal: 'La secte tombe en 2 coups.', cauchemar: 'La secte tombe en 2 coups.' }[room.settings.difficulty] || ''}</p></div>
         </div>
-        <div class="go">${host ? `<button class="big" data-nstart ${why ? 'disabled' : ''}>▶ LANCER LA PARTIE</button>` : `<button class="big" data-nready>${me.ready ? '✓ PRÊT (annuler)' : 'JE SUIS PRÊT'}</button>`}<span class="mp">${esc(why || (host ? 'Tout le monde est prêt.' : 'L’hôte lance la partie.'))}</span></div>
-        <div class="row2">${link ? `<button class="small" data-copylink="${esc(link)}">Copier le lien d’invitation</button>` : `<button class="small" data-copylink="${esc(room.code)}">Copier le code</button>`}<button class="small ghost" data-nleave>Quitter le salon</button></div>`;
+        <div class="row2">${link ? `<button class="small" data-copylink="${esc(link)}">Copier le lien d’invitation</button>` : `<button class="small" data-copylink="${esc(room.code)}">Copier le code</button>`}<button class="small ghost" data-nleave>Quitter le salon</button></div>
+        <div class="go">${host ? `<button class="big" data-nstart ${why ? 'disabled' : ''}>Lancer la partie</button>` : `<button class="big" data-nready>${me.ready ? 'Prêt (annuler)' : 'Je suis prêt'}</button>`}<span class="mp">${esc(why || (host ? 'Tout le monde est prêt.' : 'L’hôte lance la partie.'))}</span></div>`;
     },
     play() {
       const o = playOpts;
@@ -194,39 +213,38 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
       main.innerHTML = `
         <h2>Nouvelle partie</h2>
         <div class="roles">
-          ${['cult', 'exo'].map((r) => `<button class="role ${r}${o.role === r ? ' on' : ''}" data-role="${r}">
-            <span class="ic">${ROLES[r].icon}</span><b>${ROLES[r].name}</b><p>${ROLES[r].pitch}</p>
-            <small>${r === 'cult' ? 'Contre l’exorciste (ordinateur)' : 'Contre la secte (ordinateur)'}</small></button>`).join('')}
+          ${['cult', 'exo'].map((r) => `<button class="role ${r}${o.role === r ? ' on' : ''}" data-role="${r}" aria-pressed="${o.role === r}">
+            ${cassette(r, 'SP · 15 min')}<p>${ROLES[r].pitch}</p></button>`).join('')}
         </div>
         <div class="opts">
           <div class="opt"><label>Difficulté</label><div class="seg">${diffs.map(([k, d]) => `<button class="${o.diff === k ? 'on' : ''}" data-diff="${k}">${d.name}</button>`).join('')}</div>
             <p class="desc">${DIFFICULTIES[o.diff].desc}</p></div>
           ${o.role === 'exo' ? `<div class="opt"><label>Membres de la secte</label><div class="seg">${[2, 3, 4, 5].map((n) => `<button class="${o.cultists === n ? 'on' : ''}" data-cult="${n}">${n}</button>`).join('')}</div></div>` : ''}
-          <div class="opt"><label>Domaine</label><div class="seedrow"><input data-seedin placeholder="au hasard" value="${esc(o.seed)}" maxlength="9" inputmode="numeric"><small>Une graine donne toujours le même manoir (pour rejouer une carte ou la partager).</small></div></div>
+          <div class="opt"><label>Domaine</label><div class="seedrow"><input data-seedin placeholder="au hasard" aria-label="Graine du domaine" value="${esc(o.seed)}" maxlength="9" inputmode="numeric"><small>Le même numéro donne toujours le même manoir.</small></div></div>
         </div>
-        <div class="go"><button class="big" data-start>▶ COMMENCER</button><span class="mp">Partie solo. Pour jouer avec vos amis : « En ligne ».</span></div>`;
+        <div class="go"><button class="big" data-start>Commencer</button><span class="mp">Partie solo. Pour jouer avec vos amis : «&nbsp;En&nbsp;ligne&nbsp;».</span></div>`;
     },
     custom() {
       const p = profiles.active, lvl = p ? levelOf(p.xp) : 1;
-      const look = p?.look || DEFAULT_LOOK;
-      const cats = custRole === 'cult' ? [['robe', 'Bure'], ['mask', 'Masque'], ['extra', 'Accessoire'], ['eyes', 'Yeux']] : [['coat', 'Soutane'], ['stole', 'Étole'], ['cross', 'Crucifix'], ['hat', 'Chapeau']];
+      const look = myLook(), cats = CATS[custRole];
       if (!cats.some(([k]) => k === custCat)) custCat = cats[0][0];
       const list = (custRole === 'cult' ? CULT : EXO)[custCat], cur = look[custRole][custCat];
+      const top = main.querySelector('.items')?.scrollTop || 0;
       main.innerHTML = `
         <h2>Personnaliser</h2>
         <div class="cust">
           <div class="seg big2">${['cult', 'exo'].map((r) => `<button class="${custRole === r ? 'on' : ''}" data-crole="${r}">${ROLES[r].icon} ${ROLES[r].name}</button>`).join('')}</div>
-          <div class="seg">${cats.map(([k, n]) => `<button class="${custCat === k ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
+          <div class="cats">${cats.map(([k, n]) => `<button class="${custCat === k ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
           <div class="items">${list.map((it) => {
             const locked = it.lvl > lvl;
-            return `<button class="item${it.id === cur ? ' on' : ''}${locked ? ' locked' : ''}" data-item="${it.id}" ${locked ? 'aria-disabled="true"' : ''}>
-              <span class="sw" style="background:${it.color != null ? hex(it.color) : 'transparent'}">${it.color == null ? (it.file ? '◐' : '○') : ''}</span>
-              <b>${it.name}</b><small>${locked ? `🔒 niveau ${it.lvl}` : it.id === cur ? 'porté' : ''}</small></button>`;
+            return `<button class="item${it.id === cur ? ' on' : ''}${locked ? ' locked' : ''}" data-item="${it.id}" ${locked ? 'aria-disabled="true"' : ''} aria-pressed="${it.id === cur}">
+              <img data-th="${custRole}/${custCat}/${it.id}" alt=""><b>${it.name}</b>${locked ? `<small>niveau ${it.lvl}</small>` : it.id === cur ? '<small>porté</small>' : ''}</button>`;
           }).join('')}</div>
-          <div class="row2"><button class="ghost small" data-rand>Au hasard (débloqués)</button><small>${p ? `Niveau ${lvl} : jouez pour débloquer la suite.` : 'Créez un profil pour garder votre apparence.'}</small></div>
-          <p class="hint">Faites glisser la souris sur le personnage pour le tourner.</p>
+          <div class="row2"><button class="small" data-rand>Tenue au hasard</button><button class="small ghost" data-plain>Tenue de départ</button><small>${p ? `Niveau ${lvl}. Jouez pour débloquer la suite.` : 'Créez un profil pour garder votre apparence.'}</small></div>
         </div>`;
-      preview?.show(custRole, look);
+      main.querySelector('.items').scrollTop = top;
+      fillThumbs(main);
+      preview?.show(custRole, look, custCat);
     },
     profile() {
       const p = profiles.active;
@@ -241,7 +259,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
           <h3>Statistiques</h3>
           <div class="stats">${stat('parties', s.games)}${stat('victoires (secte)', `${s.cultWins} / ${s.cultGames}`)}${stat('victoires (exorciste)', `${s.exoWins} / ${s.exoGames}`)}${stat('portions données', s.portions)}${stat('sacrifices', s.sacrifices)}${stat('captures subies', s.captures)}${stat('évasions', s.escapes)}${stat('membres enfermés', s.caged)}${stat('temps de jeu', fmtTime(s.playTime))}${stat('meilleur rituel', s.bestCultTime ? fmtTime(s.bestCultTime) : '—')}</div>
           <h3>Dernières parties</h3>
-          <div class="hist">${p.history.length ? p.history.slice(0, 8).map((h) => `<div class="${h.won ? 'w' : 'l'}"><b>${h.won ? 'VICTOIRE' : h.draw ? 'MATCH NUL' : 'DÉFAITE'}</b><span>${h.role === 'cult' ? 'Secte' : 'Exorciste'} · ${DIFFICULTIES[h.difficulty]?.name || ''}</span><small>+${h.xp} XP · ${new Date(h.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>`).join('') : '<small>Aucune partie pour l’instant.</small>'}</div>
+          <div class="hist">${p.history.length ? p.history.slice(0, 8).map((h) => `<div class="${h.won ? 'w' : h.draw ? 'd' : 'l'}"><b>${h.won ? 'VICTOIRE' : h.draw ? 'MATCH NUL' : 'DÉFAITE'}</b><span>${h.role === 'cult' ? 'Secte' : 'Exorciste'} · ${DIFFICULTIES[h.difficulty]?.name || ''}</span><small>+${h.xp} XP · ${new Date(h.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>`).join('') : '<small>Aucune partie pour l’instant.</small>'}</div>
           <h3>Comptes</h3>
           <div class="accts">${profiles.list.map((q) => `<div class="${q.id === p.id ? 'on' : ''}"><span class="em">${esc(q.emblem)}</span><b>${esc(q.name)}</b><small>niv. ${levelOf(q.xp)}</small>${q.id === p.id ? '<small>actif</small>' : `<button class="small" data-use="${q.id}">Utiliser</button>`}<button class="small ghost" data-del="${q.id}" title="Supprimer">✕</button></div>`).join('')}</div>
           <div class="row2"><button class="small" data-newprof>+ Nouveau profil</button><button class="small ghost" data-export>Exporter (code)</button><button class="small ghost" data-import>Importer un code</button></div>
@@ -259,7 +277,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
     credits() {
       main.innerHTML = `<h2>Crédits</h2><div class="credits">
         <p><b>KANIBAL</b> — horreur asymétrique : la secte contre l’exorciste.</p>
-        <p>Conception et direction : vous.<br>Code, sons de synthèse, génération du domaine : Claude (Anthropic).<br>Bruits de pas : enregistrements de la communauté Freesound.<br>Modèles 3D : générés avec Krea (Trellis), retouchés pour un rendu PS2.</p>
+        <p>Conception et direction : KSV Studio.<br>Code, sons de synthèse, génération du domaine : Claude (Anthropic).<br>Bruits de pas : Pixabay (freesound_community).<br>Modèles 3D : générés avec Krea (Trellis), retouchés pour un rendu PS2.<br>Polices : VT323, Courier Prime, Anton (licence OFL) et Permanent Marker (licence Apache 2.0).</p>
         <p>Moteur : Three.js · Vite · Electron.</p>
         <p class="hint">Aucun son ni image d’un autre jeu n’est utilisé. Chaque domaine est créé à partir d’une graine.</p></div>`;
     },
@@ -268,11 +286,13 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
       view = 'play'; render();
     },
   };
+  let lastView = null;
   function render() {
     freeSettings();
     if (view !== 'custom') preview?.hide();
     hub.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.nav === view));
-    views[view](); chip();
+    main.dataset.view = view; views[view](); chip();
+    if (view !== lastView) { main.scrollTop = 0; main.classList.remove('track'); void main.offsetWidth; main.classList.add('track'); onView?.(view); lastView = view; }
   }
 
   // -------------------------------------------------------------- boîtes de dialogue
@@ -321,22 +341,30 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
     if (d.start != null) {
       playOpts.seed = (main.querySelector('[data-seedin]')?.value || '').replace(/\D/g, '');
       localStorage.setItem('kanibal.lastplay', JSON.stringify({ ...playOpts, seed: '' }));
-      onPlay({ ...playOpts, look: profiles.active?.look || DEFAULT_LOOK });
+      onPlay({ ...playOpts, look: myLook() });
       return;
     }
-    if (d.crole) { custRole = d.crole; custCat = custRole === 'cult' ? 'robe' : 'coat'; render(); return; }
+    if (d.crole) { custRole = d.crole; custCat = CATS[custRole][0][0]; render(); return; }
     if (d.cat) { custCat = d.cat; render(); return; }
     if (d.item) {
       if (b.classList.contains('locked')) { b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); return; }
       if (!profiles.active) { newProfile(); return; }
-      profiles.update((p) => { p.look[custRole][custCat] = d.item; });
+      profiles.update((p) => { p.look = fullLook(p.look); p.look[custRole][custCat] = d.item; });
+      preview?.act(custRole);
       if (net.inRoom) net.setLook(myLook());
       render(); return;
     }
     if (d.rand != null) {
       const p = profiles.active; if (!p) { newProfile(); return; }
       const lvl = levelOf(p.xp), L = custRole === 'cult' ? CULT : EXO;
-      profiles.update((q) => { for (const k in L) { const ok = L[k].filter((x) => x.lvl <= lvl); q.look[custRole][k] = ok[Math.floor(Math.random() * ok.length)].id; } });
+      profiles.update((q) => { q.look = fullLook(q.look); for (const k in L) { const ok = L[k].filter((x) => x.lvl <= lvl); q.look[custRole][k] = ok[Math.floor(Math.random() * ok.length)].id; } });
+      if (net.inRoom) net.setLook(myLook());
+      render(); return;
+    }
+    if (d.plain != null) {
+      if (!profiles.active) { newProfile(); return; }
+      profiles.update((q) => { q.look = fullLook({ ...q.look, [custRole]: { ...DEFAULT_LOOK[custRole] } }); });
+      if (net.inRoom) net.setLook(myLook());
       render(); return;
     }
     if (d.emb) { profiles.update((p) => { p.emblem = d.emb; }); render(); return; }
@@ -373,28 +401,48 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   hub.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
   hub.addEventListener('mouseover', (e) => { if (e.target.closest('button')) sound?.uiHover?.(); });
 
+  // -------------------------------------------------------------- flèches du clavier : on va au bouton le plus proche dans cette direction
+  document.addEventListener('keydown', (e) => {
+    const scope = [modal, pauseEl, briefEl, endEl, hub].find((x) => !x.hidden); if (!scope) return;
+    const at = document.activeElement, typing = at && (at.tagName === 'TEXTAREA' || at.tagName === 'INPUT');
+    if (e.key === 'Escape' && scope === hub) { hub.querySelector('nav .on')?.focus(); return; }
+    const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (!dir || (typing && (at.type === 'range' ? dir[0] : true))) return;
+    e.preventDefault();
+    const all = [...scope.querySelectorAll('button:not(:disabled), input, textarea')].filter((x) => x.offsetParent);
+    if (!scope.contains(at) || at === document.body) { (scope.querySelector('nav .on, .big') || all[0])?.focus(); return; }
+    const c = (x) => { const b = x.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+    const [x0, y0] = c(at); let best = null, score = Infinity;
+    for (const x of all) {
+      if (x === at) continue;
+      const [x1, y1] = c(x), along = (x1 - x0) * dir[0] + (y1 - y0) * dir[1], off = Math.abs((x1 - x0) * dir[1]) + Math.abs((y1 - y0) * dir[0]);
+      if (along > 4 && along + off * 2.2 < score) { score = along + off * 2.2; best = x; }
+    }
+    if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); sound?.uiHover?.(); }
+  });
+
   // -------------------------------------------------------------- pause
   let pauseView = 'main', pauseCtx = null;
   function drawPause() {
     freeSettings();
     const c = pauseCtx || {};
     if (pauseView === 'settings') {
-      pauseEl.innerHTML = '<div class="panel"><h2>PARAMÈTRES</h2><div class="settings"></div><button class="ghost" data-p="back">← Retour</button></div>';
+      pauseEl.innerHTML = '<div class="panel"><h2>Paramètres</h2><div class="settings"></div><button class="ghost" data-p="back">← Retour</button></div>';
       settingsUI = settingsPanel(pauseEl.querySelector('.settings'), { voice });
       return;
     }
-    if (pauseView === 'keys') { pauseEl.innerHTML = `<div class="panel"><h2>COMMANDES</h2>${controlsHTML(c.role)}<button class="ghost" data-p="back">← Retour</button></div>`; return; }
+    if (pauseView === 'keys') { pauseEl.innerHTML = `<div class="panel"><h2>Commandes</h2>${controlsHTML(c.role)}<button class="ghost" data-p="back">← Retour</button></div>`; return; }
     pauseEl.innerHTML = `<div class="panel narrow">
-      <h2>❚❚ PAUSE</h2>
+      <h2 class="pz">Pause</h2>
       <p class="goal">${c.role ? `<b>${ROLES[c.role].name}</b> — ${ROLES[c.role].goal(c)}` : ''}</p>
       ${c.status ? `<p class="status">${c.status}</p>` : ''}
       <div class="menu">
-        <button class="big" data-p="resume">▶ Reprendre</button>
-        <button data-p="settings">⚙ Paramètres</button>
-        <button data-p="keys">⌨ Commandes</button>
-        ${c.net ? '' : '<button data-p="restart">↻ Recommencer</button>'}
-        <button data-p="hub">⌂ Quitter la partie</button>
-        ${IS_APP ? '<button class="ghost" data-p="exit">⏻ Quitter le jeu</button>' : ''}
+        <button class="big" data-p="resume">Reprendre</button>
+        <button data-p="settings">Paramètres</button>
+        <button data-p="keys">Commandes</button>
+        ${c.net ? '' : '<button data-p="restart">Recommencer</button>'}
+        <button data-p="hub">Quitter la partie</button>
+        ${IS_APP ? '<button class="ghost" data-p="exit">Quitter le jeu</button>' : ''}
       </div>
       <small>Échap : reprendre · ${c.net ? 'en ligne, la partie continue !' : 'le chrono est arrêté'}</small></div>`;
   }
@@ -413,15 +461,16 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   // -------------------------------------------------------------- briefing
   function showBriefing(o, onGo) {
     const d = DIFFICULTIES[o.diff] || DIFFICULTIES.normal;
-    briefEl.innerHTML = `<div class="panel brief">
-      <span class="ic">${ROLES[o.role].icon}</span>
+    briefEl.innerHTML = `<div class="paper brief ${o.role}">
+      <span class="stamp">${o.role === 'cult' ? 'à brûler après lecture' : 'confidentiel'}</span>
+      <p class="from">${o.role === 'cult' ? 'Aux frères et sœurs du manoir Vasseur' : 'Diocèse — ordre de mission'} · 13 nov. 1997</p>
       <h2>${ROLES[o.role].name}</h2>
-      <p class="goal">${ROLES[o.role].goal(o)}</p>
-      <p class="meta">Difficulté : <b>${d.name}</b> · domaine n° ${o.seedNum}</p>
+      <ol>${STEPS[o.role].map((x) => `<li>${x}</li>`).join('')}</ol>
       ${controlsHTML(o.role)}
-      <button class="big" data-go>▶ CLIQUEZ POUR COMMENCER</button>
-      <small>Casque conseillé. Le micro sert au chat de proximité : l’exorciste entend aussi votre voix.</small></div>`;
+      <p class="meta">Difficulté : <b>${d.name}</b> · domaine n° ${o.seedNum} · casque conseillé, le micro sert au chat de proximité</p>
+      <button class="big" data-go>Lancer la bande</button></div>`;
     briefEl.hidden = false;
+    briefEl.querySelector('[data-go]').focus({ preventScroll: true });
     briefEl.querySelector('[data-go]').addEventListener('click', () => { click(); briefEl.hidden = true; onGo(); }, { once: true });
   }
 
@@ -454,10 +503,10 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
         <div class="lvl"><span>Niveau ${xp.before}</span><em><u></u></em><span data-lv>Niveau ${xp.after}</span></div>
         ${xp.after > xp.before ? `<p class="up">NIVEAU ${xp.after} ATTEINT !</p>` : ''}
         ${xp.unlocked.length ? `<div class="unl"><b>Débloqué :</b> ${xp.unlocked.map(esc).join(' · ')}</div>` : ''}</div>` : '<p class="hint">Créez un profil pour gagner de l’expérience et débloquer des apparences.</p>'}
-      <div class="fb"><h3>AXES D’AMÉLIORATION</h3>
-        <textarea data-fb maxlength="2000" rows="4" placeholder="Ce qui vous a gêné, ce qui manque, ce qui est trop dur ou trop facile… (facultatif)"></textarea>
+      <div class="fb"><h3>Un avis sur cette partie ?</h3>
+        <textarea data-fb maxlength="2000" rows="2" placeholder="Ce qui vous a gêné, ce qui manque, ce qui est trop dur ou trop facile… (facultatif)"></textarea>
         <div class="fbrow"><button class="small" data-fbsend>Envoyer le retour</button><button class="small ghost" data-fbexp>Exporter tous les retours (.md)</button><small data-fbmsg></small></div></div>
-      <div class="row2"><button class="big" data-again>${actions.online ? '⛧ Retour au salon' : '↻ Rejouer'}</button><button data-hub>⌂ Menu principal</button></div></div>`;
+      <div class="row2"><button class="big" data-again>${actions.online ? 'Retour au salon' : 'Rejouer'}</button><button data-hub>Menu principal</button></div></div>`;
     endEl.hidden = false;
     // retour de test : envoyé aussi en quittant l'écran s'il est écrit mais pas envoyé
     const fbBox = endEl.querySelector('[data-fb]'), fbMsg = endEl.querySelector('[data-fbmsg]');
