@@ -64,7 +64,7 @@ export const profiles = {
     if (r.role === 'cult') {
       if (r.portionsFed) { lines.push([`${r.portionsFed} portions données`, r.portionsFed * 8]); xp += r.portionsFed * 8; }
       if (r.escapes) { lines.push([`${r.escapes} évasion(s)`, r.escapes * 60]); xp += r.escapes * 60; }
-      if (r.won) { lines.push(['Le cadavre se relève', 300]); xp += 300; }
+      if (r.won) { lines.push([r.why === 'forfeit' ? 'Victoire par forfait' : 'Le cadavre se relève', 300]); xp += 300; }
       if (r.draw) { lines.push([r.escaped ? 'Évadé par la trappe' : 'Jamais enfermé', 120]); xp += 120; }
     } else {
       if (r.caged) { lines.push([`${r.caged} membre(s) enfermé(s)`, r.caged * 70]); xp += r.caged * 70; }

@@ -11,7 +11,7 @@ La conception complète est dans [GDD.md](GDD.md).
 
 **Version : 1.0 — le multijoueur** : menu « En ligne », salons à code (1 exorciste, 1 à 5 membres de la secte), serveur Node dans `server/`, chat vocal de proximité, reprise de place après une coupure. Installation, compte KSV et état des tests : [MULTIJOUEUR.md](MULTIJOUEUR.md). Le mode dieu est coupé en ligne.
 
-**Depuis la 1.0 (à tester)** : interface refaite sur l'idée d'une cassette retrouvée (étiquettes manuscrites, textes de magnétoscope, briefing sur papier), menu filmé devant la baignoire, personnages au nouveau squelette de 25 os avec poses (à terre, en cage, porté sur l'épaule, boiterie, coup, bénédiction), personnalisation élargie avec vignettes 3D, et `npm run heberger` pour les tests entre amis.
+**Depuis la 1.0 (à tester)** : interface et affichages en jeu refaits (centre de l'écran dégagé, pictogrammes, une couleur par camp), lanceur Windows et serveur de playtest, personnages au nouveau squelette de 25 os avec poses (à terre, en cage, porté sur l'épaule, boiterie, coup, bénédiction), personnalisation élargie avec vignettes 3D, et `npm run heberger` pour les tests entre amis.
 
 **Retours de test (v0.9)** :
 - **exorciste** : un seul outil en main (le crucifix, clic) ; **1 · 2 · 3 seulement devant un membre en cage** pour choisir la blessure (jambe, œil, bouche) ; la **ligne de sel** paralyse vraiment qui la franchit (testée à chaque image, sur le trajet) ; 30 s pour porter un membre jusqu'à une cage (16 avant), avec le décompte à l'écran ;
@@ -50,6 +50,7 @@ La conception complète est dans [GDD.md](GDD.md).
 |---|---|
 | `npm install` | installe Three.js, Vite et Electron (une seule fois) |
 | `npm run app` | compile le jeu et l'ouvre dans sa fenêtre (F11 : plein écran) |
+| `npm run paquet` | prépare dans `paquet/` ce que le lanceur installe (GitHub le fait seul à chaque envoi sur `main`) |
 | `npm run heberger` | compile le jeu et héberge un test multijoueur depuis ce PC, sans compte KSV (`-- --lien` : lien internet temporaire) ; voir [MULTIJOUEUR.md](MULTIJOUEUR.md) |
 | `npm run dev` | version navigateur sur http://localhost:5173, rechargée à chaque modification |
 
@@ -153,6 +154,9 @@ Nouveau personnage à partir d'un modèle Krea (personnage debout, bras légère
 | `src/nav.js` · `src/bot.js` | carte de navigation du domaine (A*) et corps des personnages IA |
 | `src/cosmetics.js` · `src/profile.js` | apparences et niveaux de déblocage · profils, expérience |
 | `src/thumbs.js` · `src/fonts.css` | vignettes 3D des apparences · polices du jeu (libres, fournies avec le jeu) |
+| `src/hudkit.js`, `src/hud.css` | affichages en jeu des deux camps : pictogrammes, objectif, liste des joueurs, anneaux |
+| `outils/lanceur/Launcher.cs`, `outils/paquet.mjs`, `.github/workflows/playtest.yml` | le lanceur Windows et la publication des versions |
+| `render.yaml`, `PLAYTEST_SERVER` dans `src/rules.js` | le serveur des playtests |
 | `outils/heberger.mjs` | héberger un test multijoueur depuis ce PC |
 | `src/settings.js` | réglages du joueur (enregistrés) |
 | `src/godmode.js` | panneau du mode dieu (F2) |

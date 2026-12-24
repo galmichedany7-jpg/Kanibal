@@ -8,6 +8,7 @@
 // Sans réseau : testEcho() fait parler votre propre micro depuis un point devant vous (mode dieu).
 import * as THREE from 'three';
 import * as R from './rules.js';
+import { icon, esc } from './hudkit.js';
 import { settings } from './settings.js';
 
 export function createProximityChat({ sound, nav = null }) {
@@ -69,7 +70,7 @@ export function createProximityChat({ sound, nav = null }) {
       if (p.vol > 0.03 && (p.info.level?.() ?? 0) > R.VOICE.silence) talking.push(`${p.info.name}${p.occl > 0.5 ? ' (derrière un mur)' : ''} · ${Math.round(d)} m`);
     }
     el.hidden = !talking.length;
-    el.innerHTML = talking.map((n) => `<div>🔊 ${n}</div>`).join('');
+    el.innerHTML = talking.map((n) => `<div>${icon('mic')}${esc(n)}</div>`).join('');
   }
 
   // ---------------------------------------------------------------- test sans réseau : l'écho

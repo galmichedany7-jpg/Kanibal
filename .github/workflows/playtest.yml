@@ -1,0 +1,22 @@
+# À chaque envoi sur main : prépare la version que le lanceur installe, et la publie dans les « Releases » du dépôt.
+name: Version de playtest
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: playtest
+jobs:
+  paquet:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: node outils/paquet.mjs
+        env: { KANIBAL_BUILD: "1.0.${{ github.run_number }}" }
+      - run: gh release create "v1.0.${{ github.run_number }}" (Get-ChildItem paquet -File).FullName --target "${{ github.sha }}" --title "Kanibal 1.0.${{ github.run_number }}" --notes "Pour jouer : téléchargez Kanibal-Launcher.exe et ouvrez-le. Le reste s'installe tout seul."
+        env: { GH_TOKEN: "${{ github.token }}" }

@@ -23,7 +23,18 @@ async function forward(url, obj) {
 }
 
 export function saveResult(r) { append('results.jsonl', r); forward(env.KSV_RESULTS_URL, r); }
-export function saveFeedback(f) { append('feedback.jsonl', f); forward(env.KSV_FEEDBACK_URL, f); }
+export function saveFeedback(f) { append('feedback.jsonl', f); forward(env.KSV_FEEDBACK_URL, f); discord(f); }
+// Playtests : un hébergement gratuit efface son disque à chaque redémarrage. DISCORD_FEEDBACK_URL (webhook d'un salon Discord)
+// garde les avis : un message par avis, sans mention possible.
+async function discord(f) {
+  if (!env.DISCORD_FEEDBACK_URL) return;
+  const who = f.role === 'exo' ? 'exorciste' : 'secte', cut = (s, n) => String(s ?? '').slice(0, n);
+  const content = `**${cut(f.name, 40) || 'Invité'}** (${who}, ${cut(f.result, 20)}, ${cut(f.portions, 6)}/${cut(f.target, 6)} portions, domaine ${cut(f.seed, 12)})\n${cut(f.text, 1700)}`;
+  try {
+    const r = await fetch(env.DISCORD_FEEDBACK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) });
+    if (!r.ok) console.warn('[store] Discord a répondu', r.status);
+  } catch { console.warn('[store] envoi impossible vers Discord'); }
+}
 
 const profileFile = (accountId) => path.join(dir, 'profiles', `${String(accountId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80)}.json`);
 export function loadProfile(accountId) {

@@ -4,6 +4,7 @@
 //  cercle de pierres : retenir l'ordre des pierres qui chantent · mirador : grimper, longue-vue.
 // Les positions viennent de world.activities (world.js) ; les réglages de rules.js → MINIGAMES.
 import * as THREE from 'three';
+import { html, say } from './hudkit.js';
 import * as R from './rules.js';
 import { createPuzzle } from './puzzles.js';
 
@@ -124,38 +125,38 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
     if (!qte) return;
     const c = qte.cfg, seqEl = $q('.seq'), track = $q('.track');
     if (qte.pz) {
-      seqEl.textContent = ''; track.style.display = 'none';
+      html(seqEl, ''); track.style.display = 'none';
       const cv = $q('canvas.pz'), g2 = cv.getContext('2d');
       g2.clearRect(0, 0, cv.width, cv.height);
       g2.fillStyle = 'rgba(0,0,0,0.78)'; g2.fillRect(0, 0, cv.width, cv.height);
       qte.pz.draw(g2, cv.width, cv.height, qte.t);
-      $q('p').textContent = `${qte.pz.help} · Échap : renoncer`;
+      say($q('p'), `${qte.pz.help} · Échap : renoncer`);
       return;
     }
-    seqEl.textContent = ''; track.style.display = '';
+    html(seqEl, ''); track.style.display = '';
     $q('.fill').style.cssText = '';
     const zoneEl = $q('.zone'), cur = $q('.cursor'), p = $q('p');
     if (qte.type === 'timing') {
       zoneEl.style.cssText = `left:${(qte.zone - c.zone / 2) * 100}%;width:${c.zone * 100}%`;
       cur.style.left = `${qte.cursor * 100}%`;
-      p.textContent = `[E] quand le curseur est dans la zone · ${qte.hits} / ${c.hits} · Échap : renoncer`;
+      say(p, `[E] quand le curseur est dans la zone · ${qte.hits} / ${c.hits} · Échap : renoncer`);
     } else if (qte.type === 'mash') {
       zoneEl.style.cssText = 'display:none'; cur.style.left = '-10%';
       $q('.fill').style.width = `${Math.min(1, qte.progress) * 100}%`;
-      p.textContent = `Martelez [ESPACE] ! · ${Math.max(0, qte.time).toFixed(1)} s · Échap : renoncer`;
+      say(p, `Martelez [ESPACE] ! · ${Math.max(0, qte.time).toFixed(1)} s · Échap : renoncer`);
     } else if (qte.type === 'balance') {
       zoneEl.style.cssText = `left:${(0.5 - c.zone / 2) * 100}%;width:${c.zone * 100}%`;
       cur.style.left = `${qte.cursor * 100}%`;
-      $q('.fill').style.cssText = `width:${Math.min(1, qte.progress) * 100}%;top:auto;height:3px;background:#e8e8e0`;
-      p.textContent = `Maintenez [Q] / [D] pour garder le curseur dans la zone${qte.out > 0 ? ` · ATTENTION ${Math.max(0, c.grace - qte.out).toFixed(1)} s` : ''} · Échap : renoncer`;
+      $q('.fill').style.cssText = `width:${Math.min(1, qte.progress) * 100}%;top:auto;height:3px;background:var(--bone)`;
+      say(p, `Maintenez [Q] / [D] pour garder le curseur dans la zone${qte.out > 0 ? ` · ATTENTION ${Math.max(0, c.grace - qte.out).toFixed(1)} s` : ''} · Échap : renoncer`);
     } else if (qte.type === 'seq') {
       track.style.display = 'none';
-      seqEl.textContent = qte.show > 0 ? qte.seq.map((k) => SYM[k]).join(' ') : qte.seq.map((k, i) => (i < qte.input.length ? SYM[k] : '·')).join(' ');
-      p.textContent = qte.show > 0 ? `Retenez la suite… ${qte.show.toFixed(1)} s` : 'Refaites la suite avec les flèches ou [Z][Q][S][D] · Échap : renoncer';
+      html(seqEl, qte.seq.map((k, i) => (qte.show > 0 || i < qte.input.length ? `<kbd class="on">${SYM[k]}</kbd>` : '<kbd>·</kbd>')).join(''));
+      say(p, qte.show > 0 ? `Retenez la suite… ${qte.show.toFixed(1)} s` : 'Refaites la suite avec les flèches ou [Z][Q][S][D] · Échap : renoncer');
     } else if (qte.type === 'alt') {
       zoneEl.style.cssText = 'display:none'; cur.style.left = '-10%';
       $q('.fill').style.width = `${Math.min(1, qte.hits / c.presses) * 100}%`;
-      p.textContent = `Alternez [Q] puis [D] sans vous tromper · ${Math.max(0, qte.time).toFixed(1)} s · Échap : renoncer`;
+      say(p, `Alternez [Q] puis [D] sans vous tromper · ${Math.max(0, qte.time).toFixed(1)} s · Échap : renoncer`);
     }
   }
 

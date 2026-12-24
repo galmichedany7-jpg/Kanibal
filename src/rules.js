@@ -173,6 +173,9 @@ export const SCARES = { every: [50, 110], apparition: 0.45 };
 // Chat vocal de proximité : jauge de voix (micro). Portée selon le volume.
 // gate : on ignore tout ce qui ne dépasse pas le bruit de fond de gate dB ; hold : durée minimale d'un son pour compter
 export const VERSION = '1.0';
+// Serveur des playtests (Render, voir render.yaml) : utilisé par l'application installée avec le lanceur.
+// Si Render donne une autre adresse au service, la changer ici, puis envoyer sur GitHub.
+export const PLAYTEST_SERVER = 'https://kanibal.onrender.com';
 // multijoueur : pourquoi la partie s'est terminée (raison envoyée par le serveur, server/lib/room.js)
 export const END_REASON = {
   ritual: 'Le rituel est accompli : le corps se relève.',

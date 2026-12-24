@@ -9,11 +9,16 @@ function createWindow() {
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     title: 'Kanibal',
+    icon: path.join(__dirname, 'icone.ico'),
+    show: false,
     webPreferences: { contextIsolation: true, backgroundThrottling: false },
   });
   // KANIBAL_DEV=http://localhost:5173 pour développer avec rechargement automatique
   if (process.env.KANIBAL_DEV) win.loadURL(process.env.KANIBAL_DEV);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+
+  win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') {

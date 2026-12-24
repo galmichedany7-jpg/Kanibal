@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import * as R from './rules.js';
 import './fonts.css';
 import './style.css';
+import './hud.css';
 import './hub.css';
+import { say } from './hudkit.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
 import { VHS } from './post.js';
@@ -217,13 +219,13 @@ function updateStamp(dt) {
   tape += dt;
   const s = Math.floor(tape), p = (n) => String(n).padStart(2, '0');
   const h = Math.floor(s / 3600) % 12 || 12;
-  stampEl.textContent = `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)} AM\nNOV. 13 1997`;
+  stampEl.textContent = `${h}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)} AM   13 NOV 1997`;
 }
 
 // ---------------------------------------------------------------- aperçu du personnage (Personnaliser)
 const preview = (() => {
   const cache = {}, light = new THREE.PointLight(0xff4a30, 0, 6, 1.5);
-  const head = { d: 1.6, y: 1.58 }, FOCUS = { all: { d: 2.9, y: 0.95 }, mask: head, eyes: { d: 1.05, y: 1.63 }, extra: { d: 1.6, y: 1.68 }, hat: { d: 1.45, y: 1.66 }, face: { d: 1.05, y: 1.63 }, cross: { d: 1.7, y: 1.2 }, stole: { d: 2, y: 1.2 }, belt: { d: 1.6, y: 0.95 }, main: { d: 1.8, y: 1 }, dos: { d: 2.1, y: 1.2 } };
+  const head = { d: 1.6, y: 1.58 }, FOCUS = { all: { d: 3.25, y: 1.06 }, mask: head, eyes: { d: 1.05, y: 1.63 }, extra: { d: 1.6, y: 1.68 }, hat: { d: 1.45, y: 1.66 }, face: { d: 1.05, y: 1.63 }, cross: { d: 1.7, y: 1.2 }, stole: { d: 2, y: 1.2 }, belt: { d: 1.6, y: 0.95 }, main: { d: 1.8, y: 1 }, dos: { d: 2.1, y: 1.2 } };
   const BACK = new Set(['cult/dos', 'exo/motif']);
   let want = FOCUS.all, now = { ...FOCUS.all }, spinTo = 0, turning = false, lastCat = null;
   scene.add(light);
@@ -252,7 +254,8 @@ const preview = (() => {
       if (Math.abs(camera.fov - 40) > 0.1) { camera.fov = 40; camera.updateProjectionMatrix(); }
       const f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
       const r = new THREE.Vector3(-f.z, 0, f.x), half = Math.tan(20 * Math.PI / 180) * now.d;
-      const p = camera.position.clone().addScaledVector(f, now.d).addScaledVector(r, -0.2 * half * camera.aspect);   // entre le menu et le panneau
+      const left = document.querySelector('#hub main')?.getBoundingClientRect().left || 0, side = left > innerWidth * 0.25 ? left / innerWidth - 1 : 0;
+      const p = camera.position.clone().addScaledVector(f, now.d).addScaledVector(r, side * half * camera.aspect);   // au milieu de la place laissée libre par le panneau
       p.y = player.pos.y;
       player.pitch = Math.atan2(now.y + player.pos.y - camera.position.y, now.d);
       cur.root.position.copy(p);
@@ -399,9 +402,9 @@ async function reconnect() {
 // petites bulles d'aide au début
 function hints() {
   const list = role === 'cult'
-    ? ['Q : sentir où est le cadavre.', 'Maintenez E pour fouiller les meubles : la viande est cachée partout.', 'F : éteindre la lampe — l’exorciste vous voit de plus loin quand elle est allumée.', 'T près d’une armoire : se cacher.']
-    : ['Clic : frapper au crucifix. Deux coups : le membre tombe. E pour le porter, puis E devant une cage.', 'Devant un membre en cage : 1 · 2 · 3 pour lui briser la jambe, brûler un œil ou sceller la bouche.', 'Q : prière, révèle la secte proche. Maintenez E à la baignoire pour la bénir.'];
-  list.forEach((h, i) => setTimeout(() => { if (state === 'play') { const el = document.getElementById('toast'); el.textContent = h; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 4200); } }, 9000 + i * 6000));
+    ? ['[Q] Sentir où est le cadavre.', 'Maintenez [E] pour fouiller les meubles : la viande est cachée partout.', '[F] Éteindre la lampe : l’exorciste vous voit de plus loin quand elle est allumée.', '[T] Se cacher, près d’une armoire.']
+    : ['[Clic] Frapper au crucifix. Deux coups : le membre tombe. [E] pour le porter, puis [E] devant une cage.', 'Devant un membre en cage : [1] [2] [3] pour lui briser la jambe, brûler un œil ou sceller la bouche.', '[Q] Prière : révèle la secte proche. Maintenez [E] à la baignoire pour la bénir.'];
+  list.forEach((h, i) => setTimeout(() => { if (state === 'play') { const el = document.getElementById('toast'); say(el, h); el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 4200); } }, 9000 + i * 6000));
 }
 function onEnd(r) {
   r.seed = world.seed;

@@ -5,8 +5,9 @@ import { profiles, EMBLEMS, levelOf, xpFor, MAX_LEVEL } from './profile.js';
 import { CULT, EXO, DEFAULT_LOOK, fullLook } from './cosmetics.js';
 import { fillThumbs } from './thumbs.js';
 import { DIFFICULTIES, VERSION, END_REASON } from './rules.js';
-import { net, Net, defaultServer } from './net.js';
+import { net, Net, defaultServer, webAddress, wakeServer } from './net.js';
 import { feedback } from './feedback.js';
+import { icon } from './hudkit.js';
 
 export const IS_APP = /Electron/i.test(navigator.userAgent);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,12 +17,12 @@ const hex = (c) => `#${(c ?? 0x888888).toString(16).padStart(6, '0')}`;
 // ---------------------------------------------------------------- textes partagés
 export const ROLES = {
   cult: {
-    name: 'LA SECTE', icon: '⛧',
+    name: 'La secte', icon: icon('secte'),
     pitch: 'Fouillez le domaine, rapportez la viande au cadavre de la baignoire avant l’aube. Et ne croisez pas l’exorciste.',
     goal: (o) => `Apporter la viande au cadavre avant la fin de la cassette (15 min).${o.diff === 'paisible' ? '' : ' L’exorciste arrive au bout d’un moment : cachez-vous, éteignez la lampe, fuyez.'}`,
   },
   exo: {
-    name: "L'EXORCISTE", icon: '✝',
+    name: 'L’exorciste', icon: icon('crucifix'),
     pitch: 'Une secte nourrit un cadavre. Frappez ses membres, enfermez-les, bénissez la baignoire. Tenez jusqu’à l’aube.',
     goal: (o) => o.net ? 'La secte nourrit le cadavre. Enfermez tous ses membres ou tenez 15 minutes.' : `${o.cultists || 3} membres de la secte (joués par l’ordinateur) nourrissent le cadavre. Enfermez-les tous ou tenez 15 minutes.`,
   },
@@ -33,11 +34,9 @@ const KEYS = {
   dev: [['F2', 'mode dieu (outils de test)'], ['N', 'marche · vol · noclip'], ['F3', 'infos techniques']],
 };
 const STEPS = {
-  cult: ['<b>Fouillez</b> les meubles : la viande est cachée partout dans le domaine.', '<b>Nourrissez</b> le cadavre de la baignoire avant la fin de la bande (15 min).', '<b>Cachez-vous</b>, éteignez la lampe, parlez bas : l’exorciste vous entend.'],
-  exo: ['<b>Traquez</b> la secte et frappez : au dernier coup, le membre s’effondre.', '<b>Portez-le</b> jusqu’à une cage de purification et enfermez-le.', '<b>Bénissez</b> la baignoire pour retarder le rituel, et tenez jusqu’à l’aube.'],
+  cult: ['<b>Fouillez</b>La viande est cachée partout dans le domaine : meubles, coffres, tombes.', '<b>Nourrissez</b>Portez-la au cadavre de la baignoire avant la fin des 15 minutes.', '<b>Cachez-vous</b>Éteignez la lampe, parlez bas : l’exorciste vous voit et vous entend.'],
+  exo: ['<b>Traquez</b>Frappez au crucifix. Au dernier coup, le membre de la secte s’effondre.', '<b>Enfermez</b>Portez-le jusqu’à une cage de purification avant qu’il se dégage.', '<b>Bénissez</b>Retardez le rituel à la baignoire, et tenez jusqu’à l’aube.'],
 };
-// une cassette VHS : l'étiquette manuscrite dit le rôle, les bobines tournent quand elle est choisie
-const cassette = (r, line) => `<span class="vhs ${r}"><span class="lab"><i>${line}</i><b>${r === 'cult' ? 'La secte' : 'L’exorciste'}</b></span><span class="win"><u></u><u></u></span></span>`;
 const CATS = {
   cult: [['robe', 'Bure'], ['motif', 'Motif'], ['mask', 'Masque'], ['eyes', 'Yeux'], ['extra', 'Coiffe'], ['main', 'Main gauche'], ['dos', 'Dos']],
   exo: [['coat', 'Soutane'], ['motif', 'Motif'], ['stole', 'Étole'], ['cross', 'Crucifix'], ['hat', 'Chapeau'], ['face', 'Visage'], ['belt', 'Ceinture']],
@@ -103,10 +102,8 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   root.innerHTML = `
     <div id="hub" class="ui-screen" hidden>
       <header>
-        <div class="logo"><h1 data-text="KANIBAL">KANIBAL</h1><p class="sticker">bande n°1 — manoir Vasseur</p></div>
-        <button class="chip" data-nav="profile" title="Votre profil"></button>
-      </header>
-      <nav aria-label="Menu principal">
+        <div class="logo"><h1>KANIBAL</h1></div>
+        <nav aria-label="Menu principal">
         <button data-nav="play">Jouer</button>
         <button data-nav="online">En ligne</button>
         <button data-nav="custom">Personnaliser</button>
@@ -114,10 +111,12 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
         <button data-nav="settings">Paramètres</button>
         <button data-nav="keys">Commandes</button>
         <button data-nav="credits">Crédits</button>
-        <button data-nav="quit" class="quit">Quitter</button>
+        <button data-nav="quit" class="quit" title="Quitter" aria-label="Quitter">${icon('quit')}</button>
       </nav>
+        <button class="chip" data-nav="profile" title="Votre profil"></button>
+      </header>
       <main></main>
-      <footer><span class="osd"><kbd>↑ ↓ ← →</kbd> choisir <kbd>Entrée</kbd> valider <kbd>Échap</kbd> retour</span><span>v${VERSION}</span><span data-seed></span></footer>
+      <footer><span class="osd"><kbd>↑ ↓ ← →</kbd> choisir <kbd>Entrée</kbd> valider <kbd>Échap</kbd> retour</span><span>v${import.meta.env.VITE_KANIBAL_BUILD || VERSION}</span><span data-seed></span></footer>
     </div>
     <div id="modal" class="ui-modal" hidden></div>
     <div id="pause" class="ui-screen ui-pause" hidden></div>
@@ -141,6 +140,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   // -------------------------------------------------------------- vues
   // -------------------------------------------------------------- en ligne : serveur, code du salon, rôles, lancement
   let netErr = '', netBusy = false, joinCode = (new URLSearchParams(location.search).get('join') || '').toUpperCase().slice(0, 5);
+  wakeServer();
   const myLook = () => fullLook(profiles.active?.look);
   // profil du compte KSV : s'il est plus avancé que celui de cet ordinateur, on le reprend
   function cloudProfile() {
@@ -153,9 +153,13 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
     if (url !== defaultServer()) localStorage.setItem('kanibal.server', url);
     netErr = ''; netBusy = true; render();
     const S = Net.session();
-    try { await net.connect(url, { name: profiles.active?.name || 'Invité', resume: S?.url === url ? S.key : null }); cloudProfile(); } catch (e) { netErr = e.message; }
+    try { await net.connect(url, { name: profiles.active?.name || 'Invité', resume: S?.url === url ? S.key : null, patient: true }); cloudProfile(); } catch (e) { netErr = e.message; }
     netBusy = false;
-    if (net.connected && joinCode.length === 5 && !net.inRoom) setTimeout(() => { if (!net.inRoom) net.join(joinCode, myLook()); }, 200);
+    if (net.connected && joinCode.length === 5) setTimeout(() => {   // lien d'invitation : il l'emporte sur un ancien salon
+      if (net.room?.code === joinCode) return;
+      if (net.inRoom) net.leave();
+      net.join(joinCode, myLook());
+    }, 200);
     if (view === 'online') render();
   }
   const redraw = () => { if (view === 'online' && !hub.hidden) render(); };
@@ -167,9 +171,9 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
 
   // les 6 places du salon : 1 exorciste, 5 membres de la secte
   function slots(room, host) {
-    const card = (p) => `<div class="pslot ${p.role}${p.id === net.me.id ? ' me' : ''}${p.ready || p.id === room.host ? ' ready' : ''}"><span class="ic">${ROLES[p.role].icon}</span><b>${esc(p.name)}</b>
-      <small>${p.id === room.host ? 'HÔTE' : p.ready ? 'PRÊT' : 'pas prêt'}${p.id === net.me.id ? ' · vous' : ''}</small>${host && p.id !== net.me.id && room.phase === 'lobby' ? `<button class="small ghost" data-kick="${esc(p.id)}">Retirer</button>` : ''}</div>`;
-    const list = (r, n) => { const L = room.players.filter((p) => p.role === r); return L.map(card).join('') + `<div class="pslot ${r} empty"><span class="ic">${ROLES[r].icon}</span><b>place libre</b><small>${r === 'exo' ? 'exorciste' : 'secte'}</small></div>`.repeat(Math.max(0, n - L.length)); };
+    const card = (p) => `<div class="pslot ${p.role}${p.id === net.me.id ? ' me' : ''}${p.ready || p.id === room.host ? ' ready' : ''}">${ROLES[p.role].icon}<b>${esc(p.name)}</b>
+      <small>${p.id === room.host ? 'Hôte' : p.ready ? 'Prêt' : 'Pas prêt'}${p.id === net.me.id ? ' · vous' : ''}</small>${host && p.id !== net.me.id && room.phase === 'lobby' ? `<button class="small ghost" data-kick="${esc(p.id)}">Retirer</button>` : ''}</div>`;
+    const list = (r, n) => { const L = room.players.filter((p) => p.role === r); return L.map(card).join('') + `<div class="pslot ${r} empty">${ROLES[r].icon}<b>Place libre</b><small>${r === 'exo' ? 'exorciste' : 'secte'}</small></div>`.repeat(Math.max(0, n - L.length)); };
     return list('exo', 1) + list('cult', 5);
   }
 
@@ -179,8 +183,8 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
       if (!net.connected) {
         main.innerHTML = `<h2>En ligne</h2>
           <p>1 exorciste contre 1 à 5 membres de la secte, avec le chat vocal de proximité.</p>${err}
-          <div class="opts"><div class="opt"><label>Serveur</label><div class="seedrow"><input class="wide" data-neturl value="${esc(defaultServer())}" spellcheck="false"><small>Adresse donnée par le studio. En local : ws://adresse-du-PC:8080/ws</small></div></div></div>
-          <div class="go"><button class="big" data-netgo ${netBusy ? 'disabled' : ''}>${netBusy ? 'Connexion…' : 'Se connecter'}</button><span class="mp">${profiles.active ? `Pseudo : ${esc(profiles.active.name)}` : 'Sans profil, vous serez « Invité ».'}</span></div>`;
+          <div class="opts"><div class="opt"><label>Serveur</label><div class="seedrow"><input class="wide" data-neturl value="${esc(defaultServer())}" spellcheck="false"><small>Déjà réglé pour les playtests : n’y touchez que si on vous donne une autre adresse.</small></div></div></div>
+          <div class="go"><button class="big" data-netgo ${netBusy ? 'disabled' : ''}>${netBusy ? 'Connexion…' : 'Se connecter'}</button><span class="mp">${netBusy ? 'Si personne n’a joué récemment, le serveur met jusqu’à une minute à se réveiller.' : profiles.active ? `Pseudo : ${esc(profiles.active.name)}` : 'Sans profil, vous serez « Invité ».'}</span></div>`;
         return;
       }
       if (!room) {
@@ -195,7 +199,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
       const me = room.players.find((p) => p.id === net.me.id) || {}, host = net.isHost;
       const exos = room.players.filter((p) => p.role === 'exo').length, cult = room.players.length - exos, wait = room.players.filter((p) => p.id !== room.host && !p.ready);
       const why = room.phase !== 'lobby' ? 'La partie précédente se termine…' : exos !== 1 ? 'Il faut un exorciste.' : cult < 1 ? 'Il faut au moins un membre de la secte.' : wait.length ? `On attend : ${wait.map((p) => p.name).join(', ')}.` : '';
-      const link = /^https?:/.test(location.protocol) ? `${location.origin}${location.pathname}?join=${room.code}` : '';
+      const web = webAddress(net.url), link = web ? `${web}?join=${room.code}` : '';
       main.innerHTML = `<h2>Salon <span class="code">${esc(room.code)}</span></h2>${err}
         <div class="slots">${slots(room, host)}</div>
         <div class="opts">
@@ -214,7 +218,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
         <h2>Nouvelle partie</h2>
         <div class="roles">
           ${['cult', 'exo'].map((r) => `<button class="role ${r}${o.role === r ? ' on' : ''}" data-role="${r}" aria-pressed="${o.role === r}">
-            ${cassette(r, 'SP · 15 min')}<p>${ROLES[r].pitch}</p></button>`).join('')}
+            ${ROLES[r].icon}<b>${ROLES[r].name}</b><p>${ROLES[r].pitch}</p></button>`).join('')}
         </div>
         <div class="opts">
           <div class="opt"><label>Difficulté</label><div class="seg">${diffs.map(([k, d]) => `<button class="${o.diff === k ? 'on' : ''}" data-diff="${k}">${d.name}</button>`).join('')}</div>
@@ -259,7 +263,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
           <h3>Statistiques</h3>
           <div class="stats">${stat('parties', s.games)}${stat('victoires (secte)', `${s.cultWins} / ${s.cultGames}`)}${stat('victoires (exorciste)', `${s.exoWins} / ${s.exoGames}`)}${stat('portions données', s.portions)}${stat('sacrifices', s.sacrifices)}${stat('captures subies', s.captures)}${stat('évasions', s.escapes)}${stat('membres enfermés', s.caged)}${stat('temps de jeu', fmtTime(s.playTime))}${stat('meilleur rituel', s.bestCultTime ? fmtTime(s.bestCultTime) : '—')}</div>
           <h3>Dernières parties</h3>
-          <div class="hist">${p.history.length ? p.history.slice(0, 8).map((h) => `<div class="${h.won ? 'w' : h.draw ? 'd' : 'l'}"><b>${h.won ? 'VICTOIRE' : h.draw ? 'MATCH NUL' : 'DÉFAITE'}</b><span>${h.role === 'cult' ? 'Secte' : 'Exorciste'} · ${DIFFICULTIES[h.difficulty]?.name || ''}</span><small>+${h.xp} XP · ${new Date(h.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>`).join('') : '<small>Aucune partie pour l’instant.</small>'}</div>
+          <div class="hist">${p.history.length ? p.history.slice(0, 8).map((h) => `<div class="${h.won ? 'w' : h.draw ? 'd' : 'l'}"><b>${h.won ? 'Victoire' : h.draw ? 'Match nul' : 'Défaite'}</b><span>${h.role === 'cult' ? 'Secte' : 'Exorciste'} · ${DIFFICULTIES[h.difficulty]?.name || ''}</span><small>+${h.xp} XP · ${new Date(h.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>`).join('') : '<small>Aucune partie pour l’instant.</small>'}</div>
           <h3>Comptes</h3>
           <div class="accts">${profiles.list.map((q) => `<div class="${q.id === p.id ? 'on' : ''}"><span class="em">${esc(q.emblem)}</span><b>${esc(q.name)}</b><small>niv. ${levelOf(q.xp)}</small>${q.id === p.id ? '<small>actif</small>' : `<button class="small" data-use="${q.id}">Utiliser</button>`}<button class="small ghost" data-del="${q.id}" title="Supprimer">✕</button></div>`).join('')}</div>
           <div class="row2"><button class="small" data-newprof>+ Nouveau profil</button><button class="small ghost" data-export>Exporter (code)</button><button class="small ghost" data-import>Importer un code</button></div>
@@ -277,7 +281,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
     credits() {
       main.innerHTML = `<h2>Crédits</h2><div class="credits">
         <p><b>KANIBAL</b> — horreur asymétrique : la secte contre l’exorciste.</p>
-        <p>Conception et direction : KSV Studio.<br>Code, sons de synthèse, génération du domaine : Claude (Anthropic).<br>Bruits de pas : Pixabay (freesound_community).<br>Modèles 3D : générés avec Krea (Trellis), retouchés pour un rendu PS2.<br>Polices : VT323, Courier Prime, Anton (licence OFL) et Permanent Marker (licence Apache 2.0).</p>
+        <p>Conception et direction : KSV Studio.<br>Code, sons de synthèse, génération du domaine : Claude (Anthropic).<br>Bruits de pas : Pixabay (freesound_community).<br>Modèles 3D : générés avec Krea (Trellis), retouchés pour un rendu PS2.<br>Polices : Barlow Condensed, Anton et VT323 (licence OFL).</p>
         <p>Moteur : Three.js · Vite · Electron.</p>
         <p class="hint">Aucun son ni image d’un autre jeu n’est utilisé. Chaque domaine est créé à partir d’une graine.</p></div>`;
     },
@@ -289,7 +293,9 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   let lastView = null;
   function render() {
     freeSettings();
-    if (view !== 'custom') preview?.hide();
+    if (view === 'play') preview?.show(playOpts.role, myLook(), 'all');
+    else if (view === 'online' && net.inRoom) preview?.show(net.room.players.find((p) => p.id === net.me.id)?.role || 'cult', myLook(), 'all');
+    else if (view !== 'custom') preview?.hide();
     hub.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.nav === view));
     main.dataset.view = view; views[view](); chip();
     if (view !== lastView) { main.scrollTop = 0; main.classList.remove('track'); void main.offsetWidth; main.classList.add('track'); onView?.(view); lastView = view; }
@@ -304,7 +310,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   }
   function newProfile(first = false) {
     let emb = EMBLEMS[Math.floor(Math.random() * EMBLEMS.length)];
-    modal.innerHTML = `<div class="box"><h3>${first ? 'BIENVENUE' : 'NOUVEAU PROFIL'}</h3>
+    modal.innerHTML = `<div class="box"><h3>${first ? 'Bienvenue' : 'Nouveau profil'}</h3>
       <p>${first ? 'Choisissez un nom et un emblème. Votre profil garde votre niveau, vos statistiques et votre apparence.' : 'Un profil par joueur sur cet ordinateur.'}</p>
       <input data-n placeholder="Votre pseudo" maxlength="18" autofocus>
       <div class="emblems">${EMBLEMS.map((e) => `<button class="${e === emb ? 'on' : ''}" data-e="${e}">${e}</button>`).join('')}</div>
@@ -323,7 +329,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
     const b = e.target.closest('button'); if (!b) return;
     click();
     const d = b.dataset;
-    if (d.nav) { view = d.nav; render(); return; }
+    if (d.nav) { view = d.nav; render(); if (view === 'online' && !net.connected && !netBusy) netConnect(); return; }
     if (d.netgo != null) { netConnect(); return; }
     if (d.netoff != null) { net.close(); net.room = null; net.forget(); render(); return; }
     if (d.mk != null) { netErr = ''; net.create(myLook()); return; }
@@ -379,7 +385,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
     if (d.fbclear != null) { confirmBox('Effacer les retours ?', `${feedback.list().length} retour(s) gardé(s) sur cet ordinateur. Exportez-les d’abord pour les garder.`, 'Effacer', () => { feedback.clear(); render(); }); return; }
     if (d.export != null) {
       const code = profiles.exportCode();
-      modal.innerHTML = `<div class="box"><h3>CODE DU PROFIL</h3><p>Copiez ce code et collez-le dans « Importer » sur l’autre ordinateur.</p><textarea readonly rows="4">${code}</textarea><div class="row2"><button class="big" data-copy>Copier</button><button class="ghost" data-cancel>Fermer</button></div></div>`;
+      modal.innerHTML = `<div class="box"><h3>Code du profil</h3><p>Copiez ce code et collez-le dans « Importer » sur l’autre ordinateur.</p><textarea readonly rows="4">${code}</textarea><div class="row2"><button class="big" data-copy>Copier</button><button class="ghost" data-cancel>Fermer</button></div></div>`;
       modal.hidden = false;
       const ta = modal.querySelector('textarea'); ta.select();
       modal.querySelector('[data-copy]').addEventListener('click', (ev) => { navigator.clipboard?.writeText(code).catch(() => {}); ta.select(); ev.target.textContent = 'Copié ✓'; });
@@ -387,7 +393,7 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
       return;
     }
     if (d.import != null) {
-      modal.innerHTML = '<div class="box"><h3>IMPORTER UN PROFIL</h3><textarea rows="4" placeholder="Collez le code ici"></textarea><p class="err"></p><div class="row2"><button class="big" data-ok>Importer</button><button class="ghost" data-cancel>Annuler</button></div></div>';
+      modal.innerHTML = '<div class="box"><h3>Importer un profil</h3><textarea rows="4" placeholder="Collez le code ici"></textarea><p class="err"></p><div class="row2"><button class="big" data-ok>Importer</button><button class="ghost" data-cancel>Annuler</button></div></div>';
       modal.hidden = false;
       const ta = modal.querySelector('textarea');
       ta.addEventListener('keydown', (ev) => ev.stopPropagation());
@@ -461,14 +467,12 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
   // -------------------------------------------------------------- briefing
   function showBriefing(o, onGo) {
     const d = DIFFICULTIES[o.diff] || DIFFICULTIES.normal;
-    briefEl.innerHTML = `<div class="paper brief ${o.role}">
-      <span class="stamp">${o.role === 'cult' ? 'à brûler après lecture' : 'confidentiel'}</span>
-      <p class="from">${o.role === 'cult' ? 'Aux frères et sœurs du manoir Vasseur' : 'Diocèse — ordre de mission'} · 13 nov. 1997</p>
-      <h2>${ROLES[o.role].name}</h2>
+    briefEl.innerHTML = `<div class="brief ${o.role}">
+      <div class="top">${ROLES[o.role].icon}<div><h2>${ROLES[o.role].name}</h2>
+        <p class="meta">${d.name} · domaine n° ${o.seedNum} · 13 novembre 1997, 3 h 12</p></div></div>
       <ol>${STEPS[o.role].map((x) => `<li>${x}</li>`).join('')}</ol>
       ${controlsHTML(o.role)}
-      <p class="meta">Difficulté : <b>${d.name}</b> · domaine n° ${o.seedNum} · casque conseillé, le micro sert au chat de proximité</p>
-      <button class="big" data-go>Lancer la bande</button></div>`;
+      <div class="go"><span class="mp">Casque conseillé. Le micro sert au chat de proximité.</span><button class="big" data-go>Entrer dans le manoir</button></div></div>`;
     briefEl.hidden = false;
     briefEl.querySelector('[data-go]').focus({ preventScroll: true });
     briefEl.querySelector('[data-go]').addEventListener('click', () => { click(); briefEl.hidden = true; onGo(); }, { once: true });
@@ -498,15 +502,15 @@ export function createMenus({ sound, voice, preview, onPlay, onResume, onRestart
     endEl.innerHTML = `<div class="panel end ${won ? 'win' : r.draw ? 'draw' : 'lose'}">
       <h2>${title}</h2><p class="sub">${sub}</p>
       <div class="stats">${stats.map(([v, n]) => `<div><b>${v}</b><small>${n}</small></div>`).join('')}</div>
-      ${xp ? `<div class="xp"><h3>EXPÉRIENCE <b>+${xp.xp} XP</b></h3>
+      ${xp ? `<div class="xp"><h3>Expérience <b>+${xp.xp} XP</b></h3>
         <div class="lines">${xp.lines.map(([n, v]) => `<div><span>${n}</span><b>${v ? `+${v}` : ''}</b></div>`).join('')}</div>
         <div class="lvl"><span>Niveau ${xp.before}</span><em><u></u></em><span data-lv>Niveau ${xp.after}</span></div>
-        ${xp.after > xp.before ? `<p class="up">NIVEAU ${xp.after} ATTEINT !</p>` : ''}
+        ${xp.after > xp.before ? `<p class="up">Niveau ${xp.after} atteint !</p>` : ''}
         ${xp.unlocked.length ? `<div class="unl"><b>Débloqué :</b> ${xp.unlocked.map(esc).join(' · ')}</div>` : ''}</div>` : '<p class="hint">Créez un profil pour gagner de l’expérience et débloquer des apparences.</p>'}
       <div class="fb"><h3>Un avis sur cette partie ?</h3>
         <textarea data-fb maxlength="2000" rows="2" placeholder="Ce qui vous a gêné, ce qui manque, ce qui est trop dur ou trop facile… (facultatif)"></textarea>
         <div class="fbrow"><button class="small" data-fbsend>Envoyer le retour</button><button class="small ghost" data-fbexp>Exporter tous les retours (.md)</button><small data-fbmsg></small></div></div>
-      <div class="row2"><button class="big" data-again>${actions.online ? 'Retour au salon' : 'Rejouer'}</button><button data-hub>Menu principal</button></div></div>`;
+      <div class="row2 acts"><button class="big" data-again>${actions.online ? 'Retour au salon' : 'Rejouer'}</button><button data-hub>Menu principal</button></div></div>`;
     endEl.hidden = false;
     // retour de test : envoyé aussi en quittant l'écran s'il est écrit mais pas envoyé
     const fbBox = endEl.querySelector('[data-fb]'), fbMsg = endEl.querySelector('[data-fbmsg]');

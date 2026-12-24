@@ -2,7 +2,7 @@
 // reprise de la place après un rechargement de page (on recharge pour entrer en partie : nouvelle carte).
 // Adresse du serveur : Paramètres du salon en ligne, sinon VITE_KANIBAL_SERVER (au build), sinon le même site.
 // Compte KSV : jeton passé par le site / le launcher du studio (voir MULTIJOUEUR.md → « Compte KSV »).
-import { VERSION } from './rules.js';
+import { VERSION, PLAYTEST_SERVER } from './rules.js';
 
 export const PROTOCOL = 1;          // doit être le même que server/index.js
 const SESSION = 'kanibal.net';      // sessionStorage : { url, key, name, code }
@@ -13,7 +13,18 @@ export function defaultServer() {
   if (import.meta.env.VITE_KANIBAL_SERVER) return import.meta.env.VITE_KANIBAL_SERVER;
   if (import.meta.env.DEV) return `ws://${location.hostname || 'localhost'}:8080/ws`;
   if (location.protocol === 'http:' || location.protocol === 'https:') return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-  return 'ws://localhost:8080/ws';
+  return `${PLAYTEST_SERVER.replace(/^http/, 'ws')}/ws`;   // application installée (file://)
+}
+// Adresse web du jeu servi par ce serveur, pour les liens d'invitation ('' pour un serveur sur ce PC)
+export function webAddress(url) {
+  if (/^https?:/.test(location.protocol)) return location.origin + location.pathname;
+  return /^wss:/.test(url || '') ? `${url.replace(/^wss/, 'https').replace(/\/ws$/, '')}/` : '';
+}
+// Un hébergement gratuit s'endort quand personne ne joue : on le réveille dès l'ouverture du jeu, et on patiente à la connexion.
+const REMOTE = (url) => /^wss:/.test(url);
+export function wakeServer() {
+  const url = defaultServer();
+  if (REMOTE(url) && location.protocol === 'file:') fetch(`${url.replace(/^wss/, 'https').replace(/\/ws$/, '')}/health`, { mode: 'no-cors' }).catch(() => {});
 }
 
 // Jeton du compte KSV : ?ksv_token=… dans l'adresse (retiré aussitôt), window.KSV_TOKEN, ou ksv.token en stockage local
@@ -56,21 +67,29 @@ export class Net {
   forget() { sessionStorage.removeItem(SESSION); }
 
   // ---------------------------------------------------------------- connexion
-  connect(url, { name = '', resume = null } = {}) {
+  // patient : on insiste jusqu'à 90 s, le temps que le serveur se réveille
+  async connect(url, opts = {}) {
+    const until = Date.now() + (opts.patient && REMOTE(url) ? 90000 : 0);
+    for (;;) {
+      try { return await this.connectOnce(url, opts, Math.max(8000, until - Date.now())); }
+      catch (e) { if (e.final || Date.now() > until) throw e; await new Promise((r) => setTimeout(r, 2500)); }
+    }
+  }
+  connectOnce(url, { name = '', resume = null } = {}, wait = 8000) {
     this.close();
     this.url = url;
     return new Promise((resolve, reject) => {
       let done = false;
       let ws;
-      try { ws = new WebSocket(url); } catch (e) { reject(new Error(`Adresse invalide : ${url}`)); return; }
+      try { ws = new WebSocket(url); } catch (e) { reject(Object.assign(new Error(`Adresse invalide : ${url}`), { final: true })); return; }
       this.ws = ws;
-      const timer = setTimeout(() => { if (!done) { done = true; ws.close(); reject(new Error('Le serveur ne répond pas.')); } }, 8000);
+      const timer = setTimeout(() => { if (!done) { done = true; ws.close(); reject(new Error('Le serveur ne répond pas.')); } }, wait);
       ws.onopen = () => this.send({ t: 'hello', p: PROTOCOL, v: VERSION, name, token: ksvToken(), resume });
       ws.onmessage = (ev) => {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
         this.handle(m);
         if (!done && m.t === 'welcome') { done = true; clearTimeout(timer); resolve(m); }
-        if (!done && m.t === 'error' && m.code !== 'noseat') { done = true; clearTimeout(timer); reject(new Error(m.msg)); }
+        if (!done && m.t === 'error' && m.code !== 'noseat') { done = true; clearTimeout(timer); reject(Object.assign(new Error(m.msg), { final: true })); }
       };
       ws.onclose = (ev) => {
         clearTimeout(timer); clearInterval(this.pingT);

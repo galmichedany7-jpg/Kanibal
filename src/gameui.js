@@ -2,6 +2,7 @@
 // fenêtre du sacrifice, grand texte des paliers, effets d'écran (œil perdu, flash rouge).
 import * as THREE from 'three';
 import * as R from './rules.js';
+import { icon, html, keys } from './hudkit.js';
 
 // ------------------------------------------------------------------ vignettes des objets (rendues une fois en 3D)
 const ICON = 96;
@@ -52,16 +53,16 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
   let inv = null, cont = null, sel = 0, mode = null;   // mode : null | 'search' | 'sacrifice'
 
   const slotHTML = (it, i, where, selected) => {
-    const icon = it ? itemIcon(it) : null;
+    const img = it ? itemIcon(it) : null;
     return `<div class="slot${selected ? ' sel' : ''}${it ? ' full' : ''}" data-w="${where}" data-i="${i}" title="${it ? itemName(it) : ''}">`
       + (where === 'inv' ? `<b>${i + 1}</b>` : '')
-      + (it ? (icon ? `<img src="${icon}" draggable="false">` : '') + `<span>${itemName(it)}</span>` : '')
+      + (it ? (img ? `<img src="${img}" draggable="false">` : '') + (R.ITEMS[it.id].portions ? `<em>${R.ITEMS[it.id].portions}</em>` : '') + `<span>${itemName(it)}</span>` : '')
       + '</div>';
   };
   function draw() {
     if (!inv) return;
     bar.innerHTML = inv.map((it, i) => slotHTML(it, i, 'inv', i === sel)).join('')
-      + `<div class="label">${inv[sel] ? itemName(inv[sel]) + (R.ITEMS[inv[sel].id].use ? ' · clic gauche / R : utiliser' : '') : ''}</div>`;
+      + `<div class="label">${inv[sel] ? keys(itemName(inv[sel])) + (R.ITEMS[inv[sel].id].use ? ' <kbd>Clic</kbd> utiliser' : ' <kbd>G</kbd> lâcher') : ''}</div>`;
     bar.classList.toggle('open', mode === 'search');
     if (mode === 'search' && cont) panel.querySelector('.grid').innerHTML = cont.items.map((it, i) => slotHTML(it, i, 'cont')).join('');
   }
@@ -137,13 +138,13 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
       cont = c; mode = 'search';
       panel.querySelector('h3').textContent = title;
       const h = panel.querySelector('.hint');
-      h.textContent = h.dataset.base = 'Ctrl + clic : prendre / reposer · glisser-déposer : choisir la case · E ou Échap : fermer';
+      h.textContent = h.dataset.base = 'Ctrl + clic : prendre ou reposer · glisser : choisir la case · E ou Échap : fermer';
       panel.hidden = false; draw();
     },
     openSacrifice(parts) {
       mode = 'sacrifice';
-      sac.innerHTML = '<h3>DONNER UNE PARTIE DE SOI</h3><p class="hint">Une partie donnée ne se récupère jamais.</p>'
-        + parts.map((p) => `<button data-part="${p.key}"><b>${p.name}</b> · ${p.portions} portions<br><small>${p.desc}</small></button>`).join('')
+      sac.innerHTML = '<h3>Donner une partie de soi</h3><p class="hint">Une partie donnée ne se récupère jamais.</p>'
+        + parts.map((p) => `<button data-part="${p.key}">${icon(p.key === 'last' ? 'dead' : p.key)}<span><b>${p.name}</b><small>${p.desc}</small></span><em>+${p.portions}</em></button>`).join('')
         + '<button class="cancel">Renoncer (Échap)</button>';
       sac.hidden = false;
     },
@@ -158,8 +159,8 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
     setBody(lost) {
       if (lost.eye && eyeLoss.hidden) eyeLoss.className = Math.random() < 0.5 ? 'left' : 'right';   // quelle moitié s'éteint : au hasard
       eyeLoss.hidden = !lost.eye;
-      body.innerHTML = ['leg', 'eye', 'mouth'].filter((k) => lost[k]).map((k) => `<span>${{ leg: 'JAMBE', eye: 'ŒIL', mouth: 'MUET' }[k]}</span>`).join('');
+      html(body, ['leg', 'eye', 'mouth'].filter((k) => lost[k]).map((k) => `<span>${icon(k)}${{ leg: 'Jambe', eye: 'Œil', mouth: 'Bouche' }[k]}</span>`).join(''));
     },
-    setEffects(list) { fx.innerHTML = list.map((e) => `<span>${e}</span>`).join(''); },
+    setEffects(list) { html(fx, list.map(([ic, n, s]) => `<span>${icon(ic)}${n}<b>${s}</b></span>`).join('')); },
   };
 }

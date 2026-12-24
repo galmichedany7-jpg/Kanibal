@@ -1,0 +1,23 @@
+# Serveur des playtests sur Render (gratuit) : voir MULTIJOUEUR.md → « Playtests ».
+# Il fait tourner les salons et sert aussi le jeu dans le navigateur, à la même adresse.
+# Chaque envoi sur la branche main le remet à jour (cela coupe les parties en cours).
+services:
+  - type: web
+    name: kanibal
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev --ignore-scripts && npx vite build && npm ci --prefix server
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: STATIC_DIR
+        value: ../dist
+      - key: ALLOW_GUESTS
+        value: "true"
+      - key: DISCORD_FEEDBACK_URL   # facultatif : webhook d'un salon Discord qui reçoit les avis de fin de partie
+        sync: false
+      - key: ICE_SERVERS            # facultatif : serveurs STUN/TURN (JSON), si des joueurs ne s'entendent pas
+        sync: false

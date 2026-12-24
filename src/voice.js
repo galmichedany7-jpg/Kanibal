@@ -2,13 +2,14 @@
 // Chuchoter = jauge basse, on vous entend à 3 m ; crier = jauge rouge, on vous entend de très loin.
 // player.voice = { level 0..1, range en mètres } : servira à l'exorciste et au réseau.
 import * as R from './rules.js';
+import { icon } from './hudkit.js';
 import { settings } from './settings.js';
 
 export function createVoiceMeter(player) {
   const V = R.VOICE;
   const el = document.createElement('div');
   el.id = 'voice';
-  el.innerHTML = '<div class="bar"><div class="lvl"></div><i style="bottom:' + V.whisper * 100 + '%"></i><i style="bottom:' + V.talk * 100 + '%"></i><i style="bottom:' + V.shout * 100 + '%"></i></div><b></b><small></small>';
+  el.innerHTML = `<span class="mi">${icon('mic')}${icon('mute')}</span><div class="bar"><div class="lvl"></div>${[V.whisper, V.talk, V.shout].map((x) => `<i style="left:${x * 100}%"></i>`).join('')}</div><p><b></b><small></small></p>`;
   document.getElementById('hud').appendChild(el);
   const lvl = el.querySelector('.lvl'), label = el.querySelector('b'), range = el.querySelector('small');
 
@@ -67,21 +68,20 @@ export function createVoiceMeter(player) {
       if (smooth > peak) { peak = smooth; peakHold = 0.6; } else if ((peakHold -= dt) <= 0) peak = Math.max(smooth, peak - dt * 0.8);
       const l = smooth;
       let name = '', r = 0, cls = '';
-      if (l < V.silence) { name = 'silence'; r = 0; }
-      else if (l < V.whisper) { name = 'chuchote'; r = V.range.whisper; cls = 'w'; }
-      else if (l < V.talk) { name = 'parle'; r = V.range.talk; cls = 't'; }
-      else if (l < V.shout) { name = 'fort'; r = V.range.loud; cls = 'l'; }
-      else { name = 'CRIE'; r = V.range.shout; cls = 's'; }
+      if (l < V.silence) { name = 'Silence'; r = 0; }
+      else if (l < V.whisper) { name = 'Chuchote'; r = V.range.whisper; cls = 'w'; }
+      else if (l < V.talk) { name = 'Parle'; r = V.range.talk; cls = 't'; }
+      else if (l < V.shout) { name = 'Fort'; r = V.range.loud; cls = 'l'; }
+      else { name = 'Crie'; r = V.range.shout; cls = 's'; }
       player.voice.level = l; player.voice.range = r;
-      lvl.style.height = `${l * 100}%`;
-      lvl.style.setProperty('--peak', `${peak * 100}%`);
+      lvl.style.width = `${l * 100}%`;
       el.className = cls;
-      if (muted) { label.textContent = 'MUET'; range.textContent = 'bouche sacrifiée'; el.className = 'mute'; }
-      else if (mute) { label.textContent = 'MICRO COUPÉ'; range.textContent = 'V pour réactiver'; el.className = 'mute'; }
-      else if (state === 'denied') { label.textContent = 'PAS DE MICRO'; range.textContent = 'accès refusé'; el.className = 'mute'; }
-      else if (state !== 'on') { label.textContent = 'MICRO…'; range.textContent = ''; }
-      else if (pttMode && !ptt) { label.textContent = 'SILENCE'; range.textContent = 'B pour parler'; }
-      else { label.textContent = name.toUpperCase(); range.textContent = r ? `entendu à ${r} m` : ''; }
+      if (muted) { label.textContent = 'Muet'; range.textContent = 'bouche sacrifiée'; el.className = 'mute'; }
+      else if (mute) { label.textContent = 'Micro coupé'; range.textContent = 'V pour réactiver'; el.className = 'mute'; }
+      else if (state === 'denied') { label.textContent = 'Pas de micro'; range.textContent = 'accès refusé'; el.className = 'mute'; }
+      else if (state !== 'on') { label.textContent = 'Micro…'; range.textContent = ''; }
+      else if (pttMode && !ptt) { label.textContent = 'Silence'; range.textContent = 'B pour parler'; }
+      else { label.textContent = name; range.textContent = r ? `entendu à ${r} m` : ''; }
     },
   };
 }

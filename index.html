@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data: ws: wss: http://localhost:*" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data: ws: wss: https: http://localhost:*" />
   <title>Kanibal</title>
 </head>
 <body>
   <div id="game"></div>
 
   <div id="hud">
-    <div id="rec"><span class="dot">●</span> REC</div>
-    <div id="tape">SP ▶</div>
-    <div id="battery"><span></span><span></span><span></span></div>
+    <div id="rec"><span class="dot"></span>REC</div>
+    <div id="tape"></div>
+    <div id="battery"></div>
     <div id="stamp"></div>
     <div id="cross"></div>
     <div id="ritual"></div>
     <div id="prompt"></div>
-    <div id="holdbar"><div id="hold"></div></div>
+    <svg id="holdbar" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><circle id="hold" cx="24" cy="24" r="20"/></svg>
     <div id="toast"></div>
     <pre id="debug" hidden></pre>
   </div>

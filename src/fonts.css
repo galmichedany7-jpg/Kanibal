@@ -1,6 +1,6 @@
-/* Polices embarquées (aucun appel à un site extérieur) : VT323, Courier Prime, Anton (OFL) et Permanent Marker (Apache 2.0). */
-@import '@fontsource/vt323/latin-400.css';
-@import '@fontsource/courier-prime/latin-400.css';
-@import '@fontsource/courier-prime/latin-700.css';
-@import '@fontsource/permanent-marker/latin-400.css';
+/* Polices embarquées, aucun appel à un site extérieur (licence OFL) : Barlow Condensed (tout), Anton (titres), VT323 (heure du caméscope). */
+@import '@fontsource/barlow-condensed/latin-500.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
 @import '@fontsource/anton/latin-400.css';
+@import '@fontsource/vt323/latin-400.css';

@@ -4,6 +4,7 @@
 // Pouvoirs : [Q] prière (révèle la secte proche), [G] ligne de sel (paralyse qui la franchit), [T] le double, bénir la baignoire.
 // L'exorciste gagne si toute la secte est morte ou enfermée en même temps, ou si le temps s'écoule.
 import * as THREE from 'three';
+import { icon, html, say, setHold, setObjective, rosterHTML } from './hudkit.js';
 import * as R from './rules.js';
 import { makeRng } from './rng.js';
 import { Bot } from './bot.js';
@@ -134,20 +135,12 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
   // ---------------------------------------------------------------- interface : barre d'outils, pouvoirs, liste de la secte
   const bar = document.createElement('div');
   bar.id = 'exo-bar';
-  bar.innerHTML = `
-    <div class="tools">
-      <div class="tool sel" data-i="0"><i>✝</i><b>Clic</b><span>Crucifix</span><em></em></div>
-    </div>
-    <div class="powers">
-      <div class="pw" data-k="pray"><b>Q</b><span>Prière</span><em></em></div>
-      <div class="pw" data-k="salt"><b>G</b><span>Ligne de sel</span><em></em></div>
-      <div class="pw" data-k="double"><b>T</b><span>Double</span><em></em></div>
-      <div class="pw" data-k="bless"><b>E</b><span>Bénir (baignoire)</span><em></em></div>
-    </div>`;
+  const power = (k, key, ic, name) => `<div class="pw" data-k="${k}"><span class="disc">${icon(ic)}<em></em></span><kbd>${key}</kbd><span class="nm">${name}</span></div>`;
+  bar.innerHTML = power('pray', 'Q', 'pray', 'Prière') + power('salt', 'G', 'salt', 'Sel') + power('double', 'T', 'double', 'Double') + power('bless', 'E', 'bless', 'Bénir') + power('cross', 'Clic', 'crucifix', 'Frapper');
   $('hud').appendChild(bar);
   const roster = document.createElement('div'); roster.id = 'roster'; $('hud').appendChild(roster);
   let toastT = 0;
-  function toast(t, d = 3.5) { hud.toast.textContent = t; hud.toast.classList.add('on'); toastT = d; }
+  function toast(t, d = 3.5) { say(hud.toast, t); hud.toast.classList.add('on'); toastT = d; }
   const mk = (id) => { const e = document.createElement('div'); e.id = id; $('hud').appendChild(e); return e; };
   const flashEl = mk('flash'), tierEl = mk('tier');
   tierEl.innerHTML = '<h2></h2><p></p>';
@@ -573,7 +566,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     else if (g.carrying) s = `Vous portez ${g.carrying.name} : ${Math.max(0, Math.ceil(X.wiggle - g.wiggleT))} s avant qu'il ou elle se dégage. Vite, une cage (${nearestCageName()}).`;
     else if (g.stunT > 0) s = `Sonné… ${g.stunT.toFixed(1)} s`;
     if (g.campWarn > 0.25) s += `${s ? '\n' : ''}Vous restez trop près (anti-camping) : ${Math.round(g.campWarn * 100)} %`;
-    hud.prompt.textContent = s;
+    say(hud.prompt, s);
   }
   function nearestCageName() {
     let best = null, bd = 1e9;
@@ -582,27 +575,24 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
   }
 
   // ---------------------------------------------------------------- HUD
-  const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const STATE = { seek: 'libre', deliver: 'porte de la viande', flee: 'fuit', free: 'libère un prisonnier', revive: 'relève un membre', tohide: 'va se cacher', hidden: 'CACHÉ', escape: 'FUIT PAR LA TRAPPE', down: 'À TERRE', carried: 'porté', caged: 'EN CAGE', dead: 'mort' };
+  const STATE = { seek: 'Libre', deliver: 'Porte de la viande', flee: 'Fuit', free: 'Libère un prisonnier', revive: 'Relève un membre', tohide: 'Va se cacher', hidden: 'Caché', escape: 'Fuit par la trappe', down: 'À terre', carried: 'Porté', caged: 'En cage', dead: 'Mort' };
   function drawHud() {
-    hud.tape.textContent = `${g.cheats.freeze ? '❚❚' : g.time < 120 ? '●' : '▶'} ${fmt(Math.max(0, g.time))}`;
-    hud.tape.classList.toggle('urgent', g.time < 120);
-    const cells = 10, full = Math.round((g.portions / target) * cells);
-    hud.ritual.textContent = `RITUEL DE LA SECTE ${'▮'.repeat(full)}${'▯'.repeat(cells - full)} ${g.portions}/${target}`;
-    [...hud.battery.children].forEach((el) => { el.style.opacity = 1; });
-    bar.querySelector('.tool em').style.height = `${Math.max(0, Math.min(1, g.cd.cross / X.cross.cd)) * 100}%`;
-    for (const k of ['pray', 'salt', 'double', 'bless']) {
-      const el = bar.querySelector(`[data-k="${k}"]`), max = X[k]?.cd || 1;
-      el.querySelector('em').style.width = `${Math.max(0, Math.min(1, g.cd[k] / max)) * 100}%`;
-      el.classList.toggle('ready', g.cd[k] <= 0);
+    setObjective({ time: g.time, frozen: g.cheats.freeze, portions: g.portions, target, label: 'Rituel de la secte' });
+    for (const k of ['pray', 'salt', 'double', 'bless', 'cross']) {
+      const el = bar.querySelector(`[data-k="${k}"]`), cd = Math.max(0, g.cd[k] || 0), max = X[k]?.cd || 1;
+      el.style.setProperty('--k', (1 - Math.min(1, cd / max)).toFixed(3));   // anneau qui se remplit pendant la recharge
+      html(el.querySelector('em'), cd > 0.95 ? `${Math.ceil(cd)}` : '');
+      el.classList.toggle('ready', cd <= 0);
     }
     bar.querySelector('[data-k="double"]').classList.toggle('active', !!double);
-    roster.innerHTML = bots.map((b) => {
-      const st = net && b.remote.left ? 'parti' : b.escaped ? 'évadé' : net && b.state === 'hidden' ? 'libre' : b.state === 'caged' ? `EN CAGE ${Math.ceil(b.prison)} s` : b.state === 'down' ? `À TERRE ${Math.ceil(b.downT)} s` : STATE[b.state] || b.state;
-      const inj = ['leg', 'eye', 'mouth'].filter((k) => b.injuries[k]).map((k) => ({ leg: '🦵', eye: '👁', mouth: '👄' }[k])).join('');
-      return `<div class="${net && b.state === 'hidden' ? 'seek' : b.state}"><b>${esc(b.name)}</b><span>${st}</span><i>${inj}${b.captures ? ` · ${b.captures}/3` : ''}</i></div>`;
-    }).join('');
+    html(roster, rosterHTML(bots.map((b) => {
+      const hid = net && b.state === 'hidden', st = hid ? 'seek' : b.state;   // en ligne, on ne dit pas qui est caché
+      return {
+        name: b.name, state: b.escaped ? 'escaped' : st, left: net && b.remote.left, captures: b.captures, injuries: ['leg', 'eye', 'mouth'].filter((k) => b.injuries[k]),
+        note: net && b.remote.left ? 'Parti' : b.escaped ? 'Évadé' : STATE[st] || st,
+        secs: b.state === 'caged' ? Math.ceil(b.prison) : b.state === 'down' ? Math.ceil(b.downT) : null,
+      };
+    })));
   }
 
   // ---------------------------------------------------------------- départ
@@ -755,9 +745,9 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       if (net) {   // tout le monde charge, puis la secte a quelques secondes d'avance
         const at = net.match?.startAt;
         g.wait = at ? Math.max(0, R.START.exoDelay - (net.now() - at) / 1000) : R.START.exoDelay;
-        if (g.wait > 0) { hud.prompt.textContent = at ? `La secte s'est enfermée dans le manoir… vous entrez dans ${Math.ceil(g.wait)} s` : 'En attente des autres joueurs…'; drawHud(); return; }
+        if (g.wait > 0) { say(hud.prompt, at ? `La secte s'est enfermée dans le manoir… vous entrez dans ${Math.ceil(g.wait)} s` : 'En attente des autres joueurs…'); drawHud(); return; }
       }
-      if (g.wait > 0) { g.wait -= dt; for (const b of bots) botUpdate(b, dt, t); hud.prompt.textContent = `La secte s'est enfermée dans le manoir… vous entrez dans ${Math.ceil(g.wait)} s`; drawHud(); return; }
+      if (g.wait > 0) { g.wait -= dt; for (const b of bots) botUpdate(b, dt, t); say(hud.prompt, `La secte s'est enfermée dans le manoir… vous entrez dans ${Math.ceil(g.wait)} s`); drawHud(); return; }
       for (const k in g.cd) if (g.cd[k] > 0) g.cd[k] -= dt * (g.time < 120 ? 1.25 : 1);   // GDD : les 2 dernières minutes accélèrent ses recharges
       if (g.charges < X.water.charges && (g.chargeT += dt) > X.water.refill) { g.chargeT = 0; g.charges++; }
       // viande qui réapparaît
@@ -779,6 +769,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       for (let i = smokes.length - 1; i >= 0; i--) { const sp = smokes[i]; sp.userData.life -= dt; sp.position.y += dt * sp.userData.rise; sp.material.opacity = Math.min(0.8, Math.max(0, sp.userData.life / 3)); if (sp.userData.life <= 0) { scene.remove(sp); smokes.splice(i, 1); } }
       // le double : il alerte quand il voit la secte
       if (double) {
+        if (doubleModel) doubleModel.root.visible = double.pos.distanceTo(player.pos) > 0.8;   // on ne voit pas l'intérieur du double
         if (t > double.until) endDouble();
         else if ((doubleSeen -= dt) <= 0) {
           doubleSeen = 0.5;
@@ -790,8 +781,8 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       }
       // marqueurs
       let n = 0;
-      for (const b of bots) if ((b.revealed > 0 || g.cheats.xray) && b.state !== 'dead' && n < 8) marks.setMatrixAt(n++, m4.compose(new THREE.Vector3(b.pos.x, b.pos.y + 2.2 + Math.sin(t * 4) * 0.08, b.pos.z), q, sc));
-      marks.count = n; marks.instanceMatrix.needsUpdate = true;
+      for (const b of bots) if ((b.revealed > 0 || g.cheats.xray) && b.state !== 'dead' && n < 8 && b.pos.distanceTo(player.pos) > 2.5) marks.setMatrixAt(n++, m4.compose(new THREE.Vector3(b.pos.x, b.pos.y + 2.2 + Math.sin(t * 4) * 0.08, b.pos.z), q, sc.setScalar(Math.min(1, b.pos.distanceTo(player.pos) / 9))));   // discret de près
+      sc.setScalar(1); marks.count = n; marks.instanceMatrix.needsUpdate = true;
       let nc = 0;
       if (g.carrying) for (const c of world.cages || []) { q.setFromEuler(new THREE.Euler(0, t * 1.5, 0)); cageMarks.setMatrixAt(nc++, m4.compose(new THREE.Vector3(c.pos.x, c.pos.y + 1.9 + Math.sin(t * 3) * 0.1, c.pos.z), q, sc)); }
       q.identity();
@@ -839,7 +830,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
         if (hold > 0.1 && Math.random() < dt * 4) sound.whisper(tgt.m.pos, 0.5);
         if (hold >= R.MOUTHS.sealTime) { hold = 0; mouths.seal(tgt.m); net?.event('mouths', { open: mouths.openIdx }); sound.groan(tgt.m.pos, 0.8, 2); flash('rgba(255,240,200,0.4)'); toast(`Bouche d'ombre scellée pour ${R.MOUTHS.sealFor} s. Une autre s'ouvre ailleurs.`, 3.5); }
       } else if (!input.down('KeyE')) hold = 0;
-      hud.bar.style.width = hold > 0 ? `${Math.min(1, hold / (tgt?.type === 'mouth' ? R.MOUTHS.sealTime : tgt?.type === 'hatch' ? R.HATCH.closeTime : R.HUNTER.blessTime)) * 100}%` : '0';
+      setHold(hold > 0 ? hold / (tgt?.type === 'mouth' ? R.MOUTHS.sealTime : tgt?.type === 'hatch' ? R.HATCH.closeTime : R.HUNTER.blessTime) : 0);
       drawHud();
     },
     onKey(code) {

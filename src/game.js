@@ -2,6 +2,7 @@
 // avant la fin du temps. Inventaire de 5 cases, meubles à fouiller (fenêtre avec le contenu), objets rares qui aident,
 // sacrifice de soi, paliers de tension (grand texte + horloge), fin de partie. Réglages : src/rules.js.
 import * as THREE from 'three';
+import { icon, html, say, setHold, setObjective, setBattery, rosterHTML } from './hudkit.js';
 import * as R from './rules.js';
 import { loadModel } from './models.js';
 import { makeRng } from './rng.js';
@@ -206,6 +207,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
       const want = id === 'meatBig' ? 0.3 : id === 'trap' ? 0.2 : 0.14;
       m.scale.multiplyScalar(want / Math.max(size.x, size.y, size.z, 0.01));
+      // tenu à 50 cm de la lampe : matière mate et assombrie, sinon l'objet devient une tache blanche
+      m.traverse((o) => { if (o.isMesh) o.material = [].concat(o.material).map((x) => new THREE.MeshLambertMaterial({ map: x.map || null, color: x.color.clone().multiplyScalar(0.07), transparent: x.transparent, opacity: x.opacity, side: x.side }))[0]; });
       held.add(m);
       held.position.set(0.24, id === 'meatBig' ? -0.38 : -0.27, -0.5);
     }
@@ -312,8 +315,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
 
   // ------------------------------------------------------------------ messages et touches
   let toastTimer = 0;
-  function toast(text, dur = 3.5) { hud.toast.textContent = text; hud.toast.classList.add('on'); toastTimer = dur; }
-  const keyName = { KeyE: 'E', KeyG: 'G', KeyX: 'X', KeyR: 'R' };
+  function toast(text, dur = 3.5) { say(hud.toast, text); hud.toast.classList.add('on'); toastTimer = dur; }
+  const keyName = { KeyA: 'Q', KeyD: 'D', KeyE: 'E', KeyG: 'G', KeyX: 'X', KeyR: 'R' };
   navigator.keyboard?.getLayoutMap?.().then((m) => { for (const k in keyName) keyName[k] = (m.get(k) || keyName[k]).toUpperCase(); }).catch(() => {});
 
   // ------------------------------------------------------------------ que vise-t-on ?
@@ -486,19 +489,12 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
   }
 
   // ------------------------------------------------------------------ HUD
-  const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function drawHud() {
-    const last = g.time < 120;
-    hud.tape.textContent = `${g.cheats.freeze ? '❚❚' : last ? '●' : '▶'} ${fmt(Math.max(0, g.time))}`;
-    hud.tape.classList.toggle('urgent', last);
-    const cells = 10, full = Math.round((g.portions / target) * cells);
-    hud.ritual.textContent = `RITUEL ${'▮'.repeat(full)}${'▯'.repeat(cells - full)} ${g.portions}/${target}`;
-    const bars = Math.ceil(g.battery * 3 - 1e-6);
-    [...hud.battery.children].forEach((el, i) => { el.style.opacity = i < bars ? 1 : 0.12; });
-    hud.battery.classList.toggle('low', g.battery < 0.2);
+    setObjective({ time: g.time, frozen: g.cheats.freeze, portions: g.portions, target, label: 'Rituel' });
+    setBattery(g.battery, !torchOn());
     const fx = [];
-    if (g.effects.adrenaline > 0) fx.push(`ADRÉNALINE ${Math.ceil(g.effects.adrenaline)}`);
-    if (g.effects.eye > 0) fx.push(`ŒIL DU CULTE ${Math.ceil(g.effects.eye)}`);
+    if (g.effects.adrenaline > 0) fx.push(['bolt', 'Adrénaline', Math.ceil(g.effects.adrenaline)]);
+    if (g.effects.eye > 0) fx.push(['eye', 'Œil du culte', Math.ceil(g.effects.eye)]);
     ui.setEffects(fx);
   }
 
@@ -525,7 +521,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       text = carried ? `[${E}] Nourrir le cadavre (${carried} portion${carried > 1 ? 's' : ''})` : `Le cadavre a faim… ${g.portions} / ${target}`;
       text += `\n[${keyName.KeyX}] Se sacrifier`;
     }
-    hud.prompt.textContent = text;
+    say(hud.prompt, text);
   }
 
   // ------------------------------------------------------------------ mini-jeux dehors (activities.js)
@@ -587,7 +583,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
 
   // ------------------------------------------------------------------ trouver le cadavre : Q « sentir », battements, pendule
   const arrow = document.createElement('div');
-  arrow.id = 'sense'; arrow.innerHTML = '<span>▲</span><b></b>';
+  arrow.id = 'sense'; arrow.innerHTML = `<span>${icon('arrow')}</span><b></b>`;
   document.getElementById('hud').appendChild(arrow);
   let senseCool = 0, senseShow = 0, beat = 0;
   const ritualRoom = world.ritual ? (world.roomAt?.(world.ritual.pos) || {}) : {};
@@ -768,7 +764,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
   // ------------------------------------------------------------------ l'exorciste (IA) : coups, mise à terre, cage, cachettes
   const D = R.HUNTER.levels[difficulty] || R.HUNTER.levels.normal;
   const eyeInd = document.createElement('div');
-  eyeInd.id = 'eye-ind'; eyeInd.innerHTML = '<i>◉</i><b></b>'; eyeInd.hidden = true;
+  eyeInd.id = 'eye-ind'; eyeInd.innerHTML = `<i>${icon('eye')}</i><b></b>`; eyeInd.hidden = true;
   document.getElementById('hud').appendChild(eyeInd);
   const hideEl = document.createElement('div');
   hideEl.id = 'hide-view'; hideEl.hidden = true;
@@ -776,18 +772,18 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
   // endurance (STAMINA) et « se débattre » (CARRY)
   for (const id of ['stamina', 'wiggle']) document.getElementById(id)?.remove();
   const stamEl = document.createElement('div');
-  stamEl.id = 'stamina'; stamEl.innerHTML = '<i></i>'; stamEl.hidden = true;
+  stamEl.id = 'stamina'; stamEl.innerHTML = `${icon('run')}<span><i></i></span>`; stamEl.hidden = true;
   document.getElementById('hud').appendChild(stamEl);
   const wigEl = document.createElement('div');
   wigEl.id = 'wiggle'; wigEl.hidden = true;
-  wigEl.innerHTML = '<h3>SE DÉBATTRE</h3><div class="dir"></div><div class="bar"><i></i></div><p>Appuyez sur la flèche indiquée ([Q] / [D] ou ← / →). Une erreur fait reculer la jauge.</p>';
+  wigEl.innerHTML = '<h3>SE DÉBATTRE</h3><div class="dir"></div><div class="bar"><i></i></div><p>Appuyez sur la touche allumée (ou ← / →). Une erreur fait reculer la jauge.</p>';
   document.getElementById('hud').appendChild(wigEl);
   player.staminaCfg = R.STAMINA; player.stamina = 1; player.tired = false;
-  const WIG = ['←', '→'];
+  const WIG = () => [`← ${keyName.KeyA}`, `${keyName.KeyD} →`];
   function drawWiggle() {
     const c = g.carried; wigEl.hidden = !c;
     if (!c) return;
-    wigEl.querySelector('.dir').textContent = WIG[c.dir];
+    html(wigEl.querySelector('.dir'), WIG().map((k, i) => `<kbd class="${i === c.dir ? 'on' : ''}">${k}</kbd>`).join(''));
     wigEl.querySelector('.bar i').style.width = `${Math.min(1, c.wig) * 100}%`;
   }
   function wiggle(code) {
@@ -1040,14 +1036,13 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
   // liste des frères, en haut à droite (même style que la liste de l'exorciste)
   const mates = net ? document.createElement('div') : null;
   if (mates) { mates.id = 'roster'; document.getElementById('hud').appendChild(mates); }
-  const escT = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function drawMates() {
-    const L = { free: 'libre', hidden: 'caché', down: 'À TERRE', carried: 'EMPORTÉ', caged: 'EN CAGE', dead: 'mort', escaped: 'évadé' };
-    mates.innerHTML = remotes.cult.map((r) => {
-      const cap = net.status.get(r.id)?.captures || 0, d = r.gone || !r.seen ? '' : ` · ${Math.round(r.pos.distanceTo(player.pos))} m`;
-      const extra = r.state === 'caged' ? ` ${r.extra.pr ?? ''} s · ${world.cages[r.cage]?.name || ''}` : r.state === 'down' ? ` ${r.extra.dn ?? ''} s` : '';
-      return `<div class="${r.state}"><b>${escT(r.name)}</b><span>${r.left ? 'parti' : (L[r.state] || r.state) + extra}${d}</span>${cap ? `<i>${cap} / 3 captures</i>` : ''}</div>`;
-    }).join('');
+    const L = { free: 'Libre', hidden: 'Caché', down: 'À terre', carried: 'Emporté', caged: 'En cage', dead: 'Mort', escaped: 'Évadé' };
+    html(mates, rosterHTML(remotes.cult.map((r) => ({
+      name: r.name, state: r.state, left: r.left, captures: net.status.get(r.id)?.captures || 0,
+      note: (r.left ? 'Parti' : r.state === 'caged' ? world.cages[r.cage]?.name || L.caged : L[r.state] || r.state) + (r.gone || !r.seen ? '' : ` · ${Math.round(r.pos.distanceTo(player.pos))} m`),
+      secs: r.state === 'caged' ? r.extra.pr : r.state === 'down' ? r.extra.dn : null,
+    }))));
   }
   const doneActs = new Set();
   let snapT = 0, matesT = 0;
@@ -1202,7 +1197,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       drawXray(t);
       if (g.ended) return;
       if (net && !net.started && !g.netResult) {   // tout le monde charge la carte
-        g.time = net.timeLeft(); hud.prompt.textContent = net.match?.startAt ? '' : 'En attente des autres joueurs…';
+        g.time = net.timeLeft(); say(hud.prompt, net.match?.startAt ? '' : 'En attente des autres joueurs…');
         netUpdate(dt, t); drawHud(); return;
       }
       if (g.winning !== undefined) { if ((g.winning -= dt) <= 0) { if (g.netResult) end(g.netResult.won, g.netResult); else if (g.escaped) end(false, { draw: true, escaped: true }); else end(!g.deadLose); } drawHud(); return; }
@@ -1291,7 +1286,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       if (g.grace > 0 && (g.grace -= dt) <= 0) { g.grace = 0; speed(); toast('Votre grâce est passée.'); }
       player.staminaFree = g.effects.adrenaline > 0;
       stamEl.hidden = player.stamina >= 1 && !player.tired;
-      if (!stamEl.hidden) { const i = stamEl.firstChild; i.style.width = `${player.stamina * 100}%`; stamEl.classList.toggle('tired', player.tired); }
+      if (!stamEl.hidden) { const i = stamEl.querySelector('i'); i.style.width = `${player.stamina * 100}%`; stamEl.classList.toggle('tired', player.tired); }
       g.glitch = Math.max(0, g.glitch - dt * 1.5);
       if (g.caged && !g.cheats.freeze) {
         g.prison -= dt;
@@ -1311,7 +1306,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       if (tier >= 1 && (groanTimer -= dt) <= 0) { groanTimer = 40 + Math.random() * 30; sound.groan(tub, 0.9, 2.4); }
 
       // visée et interaction (E maintenu pour fouiller / nourrir)
-      if (g.ui || g.down || g.spectating) { hud.prompt.textContent = g.down ? `À TERRE · un frère peut vous relever · ${Math.ceil(g.down.t)} s` : ''; hud.bar.style.width = '0'; drawHud(); return; }
+      if (g.ui || g.down || g.spectating) { say(hud.prompt, g.down ? `À TERRE · un frère peut vous relever · ${Math.ceil(g.down.t)} s` : ''); setHold(0); drawHud(); return; }
       const tgt = player.mode === 'normal' ? findTarget() : null;
       if (!same(tgt, current)) { current = tgt; hold = 0; holdDone = false; }
       setPrompt(tgt);
@@ -1331,7 +1326,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
           else feed(tgt.m);
         }
       } else if (!pressing) { hold = 0; holdDone = false; }
-      hud.bar.style.width = hold > 0 && need ? `${Math.min(1, hold / need) * 100}%` : '0';
+      setHold(hold > 0 && need ? hold / need : 0);
       drawHud();
     },
     // touches appuyées (une fois). Renvoie true si la touche est prise par la partie.

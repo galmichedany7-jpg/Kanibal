@@ -63,7 +63,23 @@ Un seul port sert à la fois l'HTTP (`/health`, `/config` et, si besoin, le jeu 
   - redémarrer le serveur coupe les parties en cours ;
   - la voix est directe entre joueurs : chacun peut donc voir l'adresse IP des autres.
 
-## Tester entre amis, sans le serveur du studio
+## Playtests
+
+### Pour les joueurs
+Télécharger `Kanibal-Launcher.exe` dans les **Releases** du dépôt GitHub et l'ouvrir : il installe le jeu (environ 180 Mo la première fois), le met à jour (environ 20 Mo) et le lance. Le lanceur n'est pas signé : Windows peut afficher « Windows a protégé votre ordinateur » → *Informations complémentaires* → *Exécuter quand même*. Sur Mac ou Linux, ou sans rien installer : ouvrir l'adresse du serveur dans un navigateur.
+
+### Mise en place (une seule fois)
+1. Envoyer le projet sur la branche `main` de GitHub. GitHub prépare la version tout seul (onglet *Actions*, quelques minutes) et la met dans les *Releases*.
+2. Sur [render.com](https://render.com) : *New → Blueprint*, choisir le dépôt Kanibal. `render.yaml` règle le reste. `DISCORD_FEEDBACK_URL` et `ICE_SERVERS` peuvent rester vides.
+3. Vérifier l'adresse donnée par Render. Si ce n'est pas `https://kanibal.onrender.com`, la mettre dans `PLAYTEST_SERVER` (`src/rules.js`) et renvoyer sur GitHub.
+
+### Bon à savoir
+- L'offre gratuite s'endort quand personne ne joue : la première connexion peut prendre une minute, le jeu patiente.
+- Son disque est effacé à chaque redémarrage. Pour garder les avis de fin de partie, mettre l'adresse d'un webhook Discord dans `DISCORD_FEEDBACK_URL` (dans Render, jamais dans le dépôt).
+- Chaque envoi sur `main` publie une nouvelle version et redémarre le serveur, ce qui coupe les parties en cours : ne rien envoyer pendant un test.
+- La voix passe directement d'un joueur à l'autre : leurs adresses IP sont donc visibles entre eux.
+
+## Héberger depuis son PC
 
 Depuis le PC qui héberge (Node 18 ou plus) :
 
@@ -96,7 +112,10 @@ Pour l'**application Electron**, il n'y a pas de domaine à deviner : il faut la
 | Serveur : salons, rôles, départ, portions, trappe, fin de partie, résultats, reprise de place | fait, testé |
 | Partie côté secte et côté exorciste entre vrais joueurs | fait, testé en local : 2 fenêtres de jeu + 1 joueur simulé |
 | Coups, à terre, porter, se débattre, cage, blessure, libération, viande, baignoire, bénédiction, volets, piège, glas, trappe qui s'ouvre, forfait | testé en jeu |
-| Sel franchi, échange avec le double, fouille des cachettes, bouches d'ombre, épreuves partagées, évasion par la trappe, relever un frère | écrit, pas testé entre deux joueurs |
+| Sel franchi, double et échange, relever un frère | testé en jeu |
+| Fouille des cachettes, bouches d'ombre, épreuves partagées, évasion par la trappe | écrit, pas testé entre deux joueurs |
+| Lanceur : installation, mise à jour, jeu installé contre navigateur | testé en local ; le téléchargement depuis GitHub attend la première publication |
+| Serveur Render | recette testée depuis une copie neuve du projet, pas encore mise en ligne |
 | Chat vocal WebRTC | la mise en relation passe par le serveur ; **le son n'a pas été testé** (pas de micro dans l'environnement de test) |
 | Compte KSV | écrit, pas testé avec un vrai jeton (format à nous donner) |
 | Partie à 6 et partie par internet | pas testé |
