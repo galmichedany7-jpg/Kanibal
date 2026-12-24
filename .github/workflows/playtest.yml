@@ -18,5 +18,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node outils/paquet.mjs
         env: { KANIBAL_BUILD: "1.0.${{ github.run_number }}" }
-      - run: gh release create "v1.0.${{ github.run_number }}" (Get-ChildItem paquet -File).FullName --target "${{ github.sha }}" --title "Kanibal 1.0.${{ github.run_number }}" --notes "Pour jouer : téléchargez Kanibal-Launcher.exe et ouvrez-le. Le reste s'installe tout seul."
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v1.0.${{ github.run_number }}
+        run: |
+          $fichiers = (Get-ChildItem paquet -File).FullName
+          gh release create $env:TAG $fichiers --target $env:GITHUB_SHA --title "Kanibal $env:TAG" --notes "Pour jouer : téléchargez Kanibal-Launcher.exe et ouvrez-le. Le reste s'installe tout seul."
