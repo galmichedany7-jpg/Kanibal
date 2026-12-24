@@ -66,6 +66,8 @@ Un seul port sert à la fois l'HTTP (`/health`, `/config` et, si besoin, le jeu 
 ## Playtests
 
 ### Pour les joueurs
+Tuto complet à envoyer aux joueurs : [README.md](README.md#jouer-avec-des-amis).
+
 Télécharger `Kanibal-Launcher.exe` dans les **Releases** du dépôt GitHub et l'ouvrir : il installe le jeu (environ 180 Mo la première fois), le met à jour (environ 20 Mo) et le lance. Le lanceur n'est pas signé : Windows peut afficher « Windows a protégé votre ordinateur » → *Informations complémentaires* → *Exécuter quand même*. Sur Mac ou Linux, ou sans rien installer : ouvrir l'adresse du serveur dans un navigateur.
 
 ### Mise en place (une seule fois)
@@ -114,8 +116,8 @@ Pour l'**application Electron**, il n'y a pas de domaine à deviner : il faut la
 | Coups, à terre, porter, se débattre, cage, blessure, libération, viande, baignoire, bénédiction, volets, piège, glas, trappe qui s'ouvre, forfait | testé en jeu |
 | Sel franchi, double et échange, relever un frère | testé en jeu |
 | Fouille des cachettes, bouches d'ombre, épreuves partagées, évasion par la trappe | écrit, pas testé entre deux joueurs |
-| Lanceur : installation, mise à jour, jeu installé contre navigateur | testé en local ; le téléchargement depuis GitHub attend la première publication |
-| Serveur Render | recette testée depuis une copie neuve du projet, pas encore mise en ligne |
+| Lanceur : installation, mise à jour, jeu installé contre navigateur | testé en local ; fichiers publiés sur GitHub contrôlés (empreintes) |
+| Serveur Render | en ligne sur https://kanibal.onrender.com : page, connexion et salon à deux testés par internet |
 | Chat vocal WebRTC | la mise en relation passe par le serveur ; **le son n'a pas été testé** (pas de micro dans l'environnement de test) |
 | Compte KSV | écrit, pas testé avec un vrai jeton (format à nous donner) |
 | Partie à 6 et partie par internet | pas testé |

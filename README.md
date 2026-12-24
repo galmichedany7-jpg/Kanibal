@@ -3,6 +3,54 @@
 Horreur asymétrique : une secte tente de ressusciter le cadavre de la baignoire, un exorciste veut l'en empêcher.
 La conception complète est dans [GDD.md](GDD.md).
 
+## Jouer avec des amis
+
+Il faut 2 à 6 joueurs : 1 exorciste et 1 à 5 membres de la secte. Un casque et un micro sont conseillés : on s'entend selon la distance, et l'exorciste aussi vous entend.
+
+### 1. Installer le jeu (chaque joueur, une seule fois)
+
+**Sur Windows**
+1. Télécharger **[Kanibal-Launcher.exe](https://github.com/galmichedany7-jpg/Kanibal/releases/latest/download/Kanibal-Launcher.exe)** et l'ouvrir.
+2. Si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires*, puis *Exécuter quand même* (le lanceur n'est pas signé).
+3. Cliquer sur **Installer** (environ 180 Mo), puis sur **Jouer**.
+
+Garder le lanceur : c'est lui qui ouvre le jeu et le met à jour. S'il affiche **Mettre à jour**, le faire avant de jouer.
+
+**Sur Mac, Linux, ou sans rien installer** : ouvrir **https://kanibal.onrender.com** dans Chrome ou Edge, et autoriser le micro.
+
+### 2. Ouvrir la partie (un seul joueur : l'hôte)
+
+1. Choisir un pseudo, puis aller dans **En ligne**. Si personne n'a joué récemment, la connexion peut prendre une minute : le serveur se réveille.
+2. Cliquer sur **Créer**, puis envoyer le code à 5 lettres aux autres (ou **Copier le lien d'invitation**, qui ouvre le jeu dans le navigateur).
+3. Choisir son rôle et la difficulté. Il faut exactement un exorciste.
+4. Quand tout le monde est prêt, cliquer sur **Lancer la partie**.
+
+### 3. Rejoindre (les autres joueurs)
+
+1. Aller dans **En ligne**, taper le code et cliquer sur **Rejoindre**.
+2. Choisir son rôle, puis cliquer sur **Je suis prêt**.
+
+### En jeu
+
+- **La secte** fouille le domaine, rapporte la viande au cadavre de la baignoire avant la fin des 15 minutes, et évite l'exorciste.
+- **L'exorciste** frappe au crucifix, porte les membres à terre jusqu'à une cage et bénit la baignoire pour retarder le rituel.
+- Les touches sont affichées avant chaque partie et dans **Commandes**. **Échap** ouvre la pause, **F11** le plein écran.
+- À la fin, écrire ce qui a gêné ou plu dans **Un avis sur cette partie ?**, puis **Retour au salon** pour relancer.
+
+### En cas de souci
+
+| Problème | Solution |
+|---|---|
+| « Connexion impossible » ou connexion longue | attendre une minute, puis réessayer |
+| Personne ne m'entend | autoriser le micro (Windows : *Paramètres → Confidentialité → Microphone*), vérifier dans *Paramètres → Micro* que la jauge bouge, et la touche **V** qui coupe le micro |
+| Deux joueurs ne s'entendent pas entre eux | leurs connexions bloquent la voix directe : utiliser Discord en attendant, et le signaler |
+| Coupure en pleine partie | le jeu se reconnecte seul : la place est gardée 30 secondes |
+| Le jeu ne démarre plus | dans le lanceur, cliquer sur **Réparer** |
+
+La voix passe directement d'un joueur à l'autre : les adresses IP sont donc visibles entre joueurs. Jouez avec des gens de confiance.
+
+## Le projet
+
 **Version : 0.2 — le domaine** : manoir généré au hasard à chaque partie (cave, rez-de-chaussée, étage, ~80 pièces meublées), grange, maison du gardien, atelier, mausolée dans son cimetière, porcherie, et une forêt à explorer (cabane, campement, voiture accidentée, cercle de pierres, mirador, étang, pendus, charnier : 6 à 8 de ces lieux par partie, reliés par des sentiers) ; nuit au clair de lune, lampe torche qui faiblit, filtre caméscope, pas selon le sol et écho selon le lieu.
 
 **Version : 0.3 — le jeu complet en solo** : hub (Jouer, Personnaliser, Profil, Paramètres, Commandes, Crédits, Quitter), profils locaux avec niveaux et déblocages, menu pause, écran de fin avec expérience ; **jouer la secte** contre un exorciste joué par l'ordinateur, **jouer l'exorciste** contre 2 à 5 membres de la secte joués par l'ordinateur ; dix frayeurs différentes.
@@ -44,7 +92,7 @@ La conception complète est dans [GDD.md](GDD.md).
 
 **Graine** : chaque partie tire une graine (affichée au menu et avec F3). Même graine = même domaine. Pour rejouer un domaine précis : `http://localhost:5173/?seed=1234`.
 
-## Lancer le jeu
+## Lancer le jeu depuis le code
 
 | Commande | Effet |
 |---|---|
