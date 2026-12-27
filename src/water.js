@@ -65,9 +65,10 @@ export function createWater({ world, scene, player, sound }) {
         ring(player.pos.x, player.pos.z, 1.6);
         const fell = player.wade > 0.35;   // en marchant, on entre par le bord
         sound.splash(player.pos, fell ? 0.9 : 0.25);
+        world.motion?.burst(player.pos.clone().setY(0.15), 'water', fell ? 34 : 10, { floor: 0.02 });
         if (fell) return p;
       } else if ((walked += Math.hypot(player.pos.x - last.x, player.pos.z - last.y)) > 0.75) {
-        walked = 0; ring(player.pos.x, player.pos.z, 1); sound.splash(player.pos, 0.16 + 0.12 * Math.random());
+        walked = 0; ring(player.pos.x, player.pos.z, 1); sound.splash(player.pos, 0.16 + 0.12 * Math.random()); world.motion?.burst(player.pos.clone().setY(0.1), 'water', 5, { floor: 0.02 });
       }
       last.set(player.pos.x, player.pos.z);
       return null;

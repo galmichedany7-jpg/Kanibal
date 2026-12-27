@@ -346,7 +346,7 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
       if (qte) {
         const c = qte.cfg;
         qte.t += dt;
-        if (qte.pz) { if (qte.pz.update(dt) === 'ok') { endQte(true); return; } }
+        if (qte.pz) { const r = qte.pz.update(dt); if (r === 'ok') { sound.chime?.(); endQte(true); return; } if (r === 'fail') { fail(); return; } }
         else if (qte.type === 'timing') {
           // v0.9 : aller-retour à vitesse constante (c.speed largeurs / s), sans saut quand on réussit un coup
           qte.phase = (qte.phase || 0) + dt * c.speed * (1 + qte.hits * (c.speedUp ?? 0));

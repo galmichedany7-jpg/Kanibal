@@ -341,36 +341,90 @@ function rushhour(rnd) {
   };
 }
 
-// ================================================================= 7. les goupilles (roulotte) : trouver l'ordre en observant
-function pins(rnd) {
-  const n = 4, order = shuffle(rnd, [0, 1, 2, 3]);
-  let k = 0, sel = 0, hover = 0, resets = 0, shake = 0;
-  const MAX = 3;
+// ================================================================= 7. le bonneteau (roulotte) : suivre des yeux la carte de viande
+// Trois cartes : la viande est montrée, puis tout est retourné et mélangé. Trois manches, de plus en plus rapides.
+function monte(rnd) {
+  const ROUNDS = [{ swaps: 4, dur: 0.62 }, { swaps: 6, dur: 0.48 }, { swaps: 8, dur: 0.38 }], LIVES = 2;
+  let round = 0, lives = LIVES, sel = 1, phase = 'show', T = 0, slot, meat, left, sw = null, last = '', chosen = -1, msg = '', out = null;
+  const flip = [0, 0, 0];     // 1 = face visible
+  const deal = () => { slot = [0, 1, 2]; meat = Math.floor(rnd() * 3); left = ROUNDS[round].swaps; phase = 'show'; T = 0; sw = null; chosen = -1; last = ''; msg = 'Repérez la carte de viande'; };
+  deal();
+  const nextSwap = () => {
+    let pair; do pair = pick(rnd, ['01', '12', '02']); while (pair === last && rnd() < 0.7);
+    last = pair; const [x, y] = [+pair[0], +pair[1]];
+    sw = { a: slot.indexOf(x), b: slot.indexOf(y), k: 0 }; left--;
+  };
+  const choose = (place) => {
+    if (phase !== 'pick') return;
+    sel = place; chosen = slot.indexOf(place); phase = 'reveal'; T = 0;
+    if (chosen === meat) msg = round + 1 >= ROUNDS.length ? 'Gagné : la porte s’ouvre' : 'Bien vu !';
+    else { lives--; msg = lives > 0 ? 'Perdu ! Encore un essai' : 'Perdu'; }
+  };
+  const X = (p, W) => W / 2 + (p - 1) * 150;
+  const ez = (k) => k * k * (3 - 2 * k);
+  const card = (g, x, y, face, isMeat, on, t) => {
+    const w = 96 * Math.max(0.04, Math.abs(Math.cos(face * Math.PI))), h = 136, front = face > 0.5;
+    g.save(); g.translate(x, y);
+    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(-w / 2 + 5, -h / 2 + 8, w, h);
+    g.fillStyle = front ? '#cfc4a6' : '#4a0d0b'; g.fillRect(-w / 2, -h / 2, w, h);
+    g.strokeStyle = on ? COL.sel : front ? '#7a6a48' : '#8a2a20'; g.lineWidth = on ? 4 : 2; g.strokeRect(-w / 2, -h / 2, w, h);
+    g.scale(w / 96, 1);
+    if (!front) {            // dos : un œil dans un losange
+      g.strokeStyle = '#a8402e'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -48); g.lineTo(32, 0); g.lineTo(0, 48); g.lineTo(-32, 0); g.closePath(); g.stroke();
+      g.beginPath(); g.ellipse(0, 0, 18, 9, 0, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#a8402e'; g.beginPath(); g.arc(0, 0, 5, 0, Math.PI * 2); g.fill();
+    } else if (isMeat) {     // la viande : un gigot qui palpite
+      const k = 1 + Math.sin(t * 6) * 0.04; g.scale(k, k);
+      g.fillStyle = '#e8e0cc'; g.fillRect(-5, 16, 10, 30); g.beginPath(); g.arc(-6, 47, 7, 0, 7); g.arc(6, 47, 7, 0, 7); g.fill();
+      g.fillStyle = '#9a1c14'; g.beginPath(); g.ellipse(0, -10, 28, 34, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#d05a48'; g.beginPath(); g.ellipse(-7, -18, 12, 16, 0.4, 0, Math.PI * 2); g.fill();
+    } else {                 // une carte vide : une croix
+      g.strokeStyle = '#3a3024'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, -36); g.lineTo(0, 36); g.moveTo(-20, -12); g.lineTo(20, -12); g.stroke();
+    }
+    g.restore();
+  };
   return {
-    title: 'LES GOUPILLES', help: 'Poussez les goupilles dans le bon ordre (← → puis E). Une mauvaise goupille fait tout retomber. Attardez-vous sur une goupille : la bonne frémit sous le crochet. 3 chutes et le crochet casse.',
+    title: 'LE BONNETEAU', help: 'Suivez la carte de viande des yeux. Quand tout s’arrête, choisissez-la : ← → puis [E], ou [1] [2] [3]. Deux erreurs et vous êtes repéré.',
     key(c) {
-      if (DIR[c]) { sel = move(c, sel, n); hover = 0; }
-      if (isE(c) || isSpace(c)) {
-        if (order.indexOf(sel) < k) return;
-        if (order[k] === sel) { k++; if (k >= n) return 'ok'; }
-        else { k = 0; resets++; shake = 0.4; if (resets >= MAX) return 'fail'; }
-      }
+      if (phase !== 'pick') return;
+      const n = /^(?:Digit|Numpad)([1-3])$/.exec(c);
+      if (n) { choose(+n[1] - 1); return; }
+      if (DIR[c]) sel = move(c, sel, 3);
+      if (isE(c) || isSpace(c)) choose(sel);
     },
-    update(dt) { hover += dt; if (shake > 0) shake -= dt; },
+    update(dt) {
+      T += dt;
+      const up = (i) => (phase === 'show' && T > 0.25 && T < 1.75) || (phase === 'reveal' && (i === chosen || T > 0.55));
+      for (let i = 0; i < 3; i++) flip[i] += Math.max(-dt * 5, Math.min(dt * 5, (up(i) ? 1 : 0) - flip[i]));
+      if (phase === 'show' && T > 2.1) { phase = 'mix'; msg = 'Suivez-la…'; nextSwap(); }
+      else if (phase === 'mix') {
+        sw.k += dt / ROUNDS[round].dur;
+        if (sw.k >= 1) {
+          [slot[sw.a], slot[sw.b]] = [slot[sw.b], slot[sw.a]]; sw = null;
+          if (left > 0) nextSwap(); else { phase = 'pick'; sel = 1; msg = 'Où est la viande ?'; }
+        }
+      } else if (phase === 'reveal' && T > 1.7) {
+        if (chosen === meat) { if (++round >= ROUNDS.length) out = 'ok'; else deal(); }
+        else if (lives <= 0) out = 'fail'; else deal();
+      }
+      return out;
+    },
     draw(g, W, H, t) {
-      const x0 = W / 2 - 150;
-      g.fillStyle = '#2a2622'; g.fillRect(x0 - 20, 80, 340, 120);
-      for (let i = 0; i < n; i++) {
-        const set = order.indexOf(i) < k, x = x0 + 20 + i * 80;
-        const tremble = !set && i === sel && order[k] === i && hover > 0.8 ? Math.sin(t * 60) * 2 : 0;
-        const jit = shake > 0 ? Math.sin(t * 90 + i) * 3 : 0;
-        const y = (set ? 92 : 130) + tremble + jit;
-        g.fillStyle = set ? '#c8a040' : '#8a8478'; g.fillRect(x - 10, y, 20, 60);
-        g.fillStyle = '#100c0a'; g.fillRect(x - 12, 140, 24, 4);
-        if (i === sel) text(g, '▲', x, 220, 16, COL.sel);
+      g.fillStyle = '#17231a'; g.fillRect(20, 44, W - 40, 200); frame(g, 20, 44, W - 40, 200, '#3a4a34', 2);
+      text(g, msg, W / 2, 22, 19, phase === 'reveal' && chosen !== meat ? COL.red : phase === 'pick' || phase === 'reveal' ? COL.sel : COL.ink);
+      const order = [0, 1, 2]; if (sw) order.sort((p, q) => (p === sw.a ? 1 : p === sw.b ? -1 : 0) - (q === sw.a ? 1 : q === sw.b ? -1 : 0));
+      for (const i of order) {
+        let x = X(slot[i], W), y = 144;
+        if (sw && (i === sw.a || i === sw.b)) {   // l'une passe devant, l'autre derrière
+          const to = X(slot[i === sw.a ? sw.b : sw.a], W), k = ez(sw.k); x += (to - x) * k; y += Math.sin(k * Math.PI) * (i === sw.a ? 26 : -26);
+        }
+        const on = phase === 'pick' && slot[i] === sel;
+        card(g, x, y - (on ? 8 + Math.sin(t * 5) * 2 : 0), flip[i], i === meat, on, t);
       }
-      text(g, `chutes : ${'✖'.repeat(resets)}${'·'.repeat(MAX - resets)}`, W / 2, H - 22, 14, resets >= MAX - 1 ? COL.red : COL.dim);
+      if (phase === 'pick') for (let p = 0; p < 3; p++) text(g, String(p + 1), X(p, W), 230, 15, p === sel ? COL.sel : COL.dim);
+      text(g, `Manche ${Math.min(round + 1, ROUNDS.length)} / ${ROUNDS.length}`, 90, H - 26, 16, COL.ink);
+      text(g, `Erreurs permises : ${Math.max(0, lives - 1)}`, W - 130, H - 26, 16, lives <= 1 ? COL.red : COL.ink);
     },
+    get state() { return { phase, round, lives, good: slot[meat] }; },   // pour les tests (console)
   };
 }
 
@@ -573,5 +627,5 @@ function stained(rnd) {
   };
 }
 
-export const PUZZLES = { logic, mastermind, pipes, memory, ropes, rushhour, pins, skulls, mirror, sliding, ladder, stained };
+export const PUZZLES = { logic, mastermind, pipes, memory, ropes, rushhour, monte, skulls, mirror, sliding, ladder, stained };
 export function createPuzzle(kind, rnd) { return (PUZZLES[kind] || logic)(rnd); }

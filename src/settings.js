@@ -14,6 +14,7 @@ export const DEFAULTS = {
   // micro (chat de proximité)
   micSens: 0.45,      // 0 = peu sensible, 1 = très sensible
   micMode: 'open',    // open : voix ouverte · ptt : appuyer pour parler (B)
+  micOut: 'speakers', // speakers : haut-parleurs, l'anti-écho coupe le micro quand les autres parlent · headset : casque
   voiceVol: 1,        // volume des voix des autres joueurs (chat de proximité)
   // image
   quality: 'high',    // low | medium | high
@@ -59,6 +60,7 @@ export const SETTINGS_UI = [
   { tab: 'Micro', items: [
     { k: 'micSens', label: 'Sensibilité du micro', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)} %`, test: true },
     { k: 'micMode', label: 'Mode du micro', type: 'select', options: [['open', 'Voix ouverte'], ['ptt', 'Appuyer pour parler (B)']] },
+    { k: 'micOut', label: 'Vous entendez les autres sur', type: 'select', options: [['speakers', 'Haut-parleurs (anti-écho)'], ['headset', 'Casque ou écouteurs']] },
     { k: 'voiceVol', label: 'Volume des voix (chat de proximité)', type: 'range', min: 0, max: 2, step: 0.05, fmt: (v) => `${Math.round(v * 100)} %` },
   ] },
   { tab: 'Image', items: [

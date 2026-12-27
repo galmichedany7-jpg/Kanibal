@@ -15,6 +15,7 @@ export function createProximityChat({ sound, nav = null }) {
   const P = R.PROXIMITY;
   const peers = new Map();
   const tmp = new THREE.Vector3();
+  const buf = new Float32Array(512);
   // qui parle : petite liste à droite de l'écran
   const el = document.createElement('div');
   el.id = 'talkers';
@@ -32,7 +33,8 @@ export function createProximityChat({ sound, nav = null }) {
     const gain = new GainNode(ctx, { gain: 0 });
     const panner = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: 1, maxDistance: 1000, rolloffFactor: 0 });
     src.connect(delay).connect(lp).connect(gain).connect(panner).connect(sound.master);
-    const p = { id, info, tag, src, delay, lp, gain, panner, vol: 0, occl: 0, losT: 0, heard: false };
+    const meter = ctx.createAnalyser(); meter.fftSize = 512; gain.connect(meter);   // force de sa voix dans nos enceintes (anti-écho)
+    const p = { meter, id, info, tag, src, delay, lp, gain, panner, vol: 0, occl: 0, losT: 0, heard: false };
     peers.set(id, p);
     return p;
   }
@@ -92,6 +94,12 @@ export function createProximityChat({ sound, nav = null }) {
   return {
     addPeer, removePeer, update, testEcho,
     get peers() { return peers; },
+    // voix des autres qui sortent de nos enceintes, en dB (voice.js s'en sert pour ne pas la renvoyer)
+    outDb() {
+      let sum = 0;
+      for (const p of peers.values()) { if (p.vol < 0.005 || p.id === 'echo') continue; p.meter.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]; sum += s / buf.length; }
+      return 10 * Math.log10(sum + 1e-10);
+    },
     get echoOn() { return !!echo; },
     dispose() { for (const id of [...peers.keys()]) removePeer(id); el.remove(); },
   };

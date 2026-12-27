@@ -151,7 +151,7 @@ export function buildWorld(scene, seed) {
       // luminaires : le haut du modèle est accroché au plafond de la pièce
       const mats = spots.map((sp) => it.ceiling ? sp.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, sp.ceil - it.h, 0)) : sp.matrix);
       loadInstanced(name, it, fit, mats)
-        .then((obj) => obj && group.add(obj))
+        .then((obj) => { if (!obj) return; group.add(obj); obj.userData.base = mats; (world.instanced ||= {})[name] = obj; })
         .catch((e) => console.warn('Modèle illisible :', name, e));
     }
   }
@@ -1128,7 +1128,7 @@ function buildOutdoor(B, layout, world, rng) {
       for (const [lx, lz, name] of [[2.2, 0.5, 'crate'], [2.0, -1.2, 'barrel'], [-2.1, 1.6, 'chest']]) { const q = P.point(lx, 0, lz); place(name, q.x, q.z, rot, label); }
       new Placer(B, P.point(2.6, 0, 3).x, 0, P.point(2.6, 0, 3).z, 0).box(-0.5, 0, -0.4, 0.5, 0.015, 0.4, 'blood');
       const m = P.point(2.2, 0.62, 0.5); meat(m.x, m.y, m.z, label);
-      trial('wagon', P.point(0, 1.2, 2.9), { name: 'la porte de la roulotte', label: 'Crocheter la porte de la roulotte', title: 'LA PORTE DE LA ROULOTTE', loot: ['meatBig', rng.pick(['jar', 'watch', 'pendulum'])], okText: 'La porte s’ouvre : une odeur de viande faisandée.', failText: 'Le crochet casse et la porte claque.' });
+      trial('wagon', P.point(0, 1.2, 2.9), { name: 'le bonneteau de la roulotte', label: 'Jouer au bonneteau de la roulotte', title: 'LE BONNETEAU', loot: ['meatBig', rng.pick(['jar', 'watch', 'pendulum'])], okText: 'La porte s’ouvre : une odeur de viande faisandée.', failText: 'Mauvaise carte : la roulotte entière se met à hurler.' });
       return 5;
     },
     // autel sauvage : une dalle sur des rochers, des crânes, des bougies
@@ -1472,6 +1472,9 @@ function buildGlass(world, group) {
   world.glassMesh = mesh;
   // briser : la vitre disparaît (échelle nulle) et laisse des éclats sur le cadre
   world.breakGlass = (win) => {
+    const at = win.pos.clone().setY(win.y + 1.5);
+    for (const s of [1, -1]) world.motion?.burst(at, 'glass', 26, { dir: win.normal.clone().multiplyScalar(s * 0.7), spread: 0.4, floor: win.y });
+    world.motion?.shake(at, 0.8);
     const zero = new THREE.Vector3(0, 0, 0);
     for (const g of win.panes) mesh.setMatrixAt(g.i, m4.compose(g.pos, g.q, zero));
     mesh.instanceMatrix.needsUpdate = true;

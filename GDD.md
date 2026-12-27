@@ -165,7 +165,7 @@ Depuis la v0.5, ce sont de **petits casse-têtes** (`src/puzzles.js`) : un peu d
 | Campement | Les photos | retrouver les 6 paires après un éclair de lampe | 7 erreurs |
 | Les pendus | Les cordes emmêlées | suivre des yeux la corde du corps taché de sang | mauvais nœud |
 | Scierie | Le tas de grumes | faire glisser les grumes pour sortir la caisse | plus de déplacements |
-| Roulotte | Les goupilles | trouver l'ordre (la bonne goupille frémit si on s'attarde) | 3 chutes |
+| Roulotte | Le bonneteau | suivre des yeux la carte de viande pendant que trois cartes se mélangent, 3 manches de plus en plus rapides | 2 erreurs |
 | Charnier | Les crânes | trouver le crâne différent, 3 fois | mauvais crâne |
 | Autel sauvage | Le miroir | allumer les bougies vues dans un miroir (gauche et droite inversées) | mauvaise offrande |
 | Cimetière des bêtes | Le portrait | taquin 3 × 3 | plus de glissements |

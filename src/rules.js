@@ -103,7 +103,8 @@ export const FALL = { leg: 3.2, legTime: 90 };
 // Piège à loup : armé arm s après la pose (le temps de s'écarter), il prend n'importe quel membre qui marche dessus :
 // immobilisé hold s, jambe blessée legTime s, cri entendu à scream m. Volet qui tombe sur un membre : sonné palletStun s.
 export const FRIENDLY_FIRE = { on: true, arm: 2, hold: 3, legTime: 30, scream: 35, palletStun: 2 };
-export const WINDOW = { noise: 30, vault: 0.85, reach: 1.4 };
+// noise : distance (m) à laquelle l'exorciste entend une vitre se briser et voit d'où ça vient, mark s
+export const WINDOW = { noise: 60, mark: 5, vault: 0.85, reach: 1.4 };
 // Piège à loup refermé : un membre le réarme en maintenant [E] hold s (il redevient dangereux après FRIENDLY_FIRE.arm s).
 // Lampe à huile posée au sol : éclaire toute une pièce, même pendant une coupure de courant.
 export const LANTERN = { color: 0xffa050, power: 95, range: 20, flicker: 0.12, own: true };
@@ -157,7 +158,7 @@ export const MINIGAMES = {
   trap: { puzzle: 'pipes' },        // la cabane : relier le ressort au loquet
   icebox: { puzzle: 'memory' },     // le campement : retrouver les paires de photos
   prayer: { puzzle: 'stained' },    // la chapelle en ruine : remettre le vitrail à l'endroit
-  wagon: { puzzle: 'pins' },        // la roulotte : l'ordre des goupilles
+  wagon: { puzzle: 'monte' },       // la roulotte : le bonneteau, suivre la carte de viande
   candles: { puzzle: 'mirror' },    // l'autel sauvage : allumer les bougies vues dans le miroir
   coffin: { puzzle: 'sliding' },    // le cimetière des bêtes : le portrait en taquin
   saw: { puzzle: 'rushhour' },      // la scierie : dégager la caisse du tas de grumes
@@ -201,6 +202,9 @@ export const FEEDBACK = { url: '' };
 // volume ; derrière un mur : volume × wallGain et passe-bas à wallCut Hz ; gain : volume général des voix ;
 // echoDelay : retard de l'écho de test (mode dieu).
 export const PROXIMITY = { defaultRange: 12, ref: 4, wallGain: 0.35, wallCut: 700, gain: 1.4, echoDelay: 0.35 };
+// Anti-écho (haut-parleurs) : quand la voix d'un autre sort de vos enceintes, votre micro ne s'ouvre que si vous parlez
+// plus fort que margin dB sous cette voix ; hold : durée de l'écho dans la pièce (s) ; keep : on ne coupe pas entre deux mots.
+export const ECHO = { floor: -55, margin: 10, hold: 0.35, keep: 0.45 };
 export const VOICE = { minDb: -44, maxDb: -4, gate: 9, hold: 0.18, silence: 0.16, whisper: 0.32, talk: 0.64, shout: 0.86, range: { whisper: 3, talk: 12, loud: 25, shout: 50 } };
 
 // ---------------------------------------------------------------- l'exorciste joué par l'ordinateur (hunter.js)

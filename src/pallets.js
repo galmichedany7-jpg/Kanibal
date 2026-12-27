@@ -6,6 +6,13 @@ import * as R from './rules.js';
 
 export function createPallets({ world, scene, grid, rng }) {
   const P = R.PALLET;
+  // le volet se déroule d'un coup, rebondit et soulève la poussière
+  function fall(p) {
+    p.rolled.visible = false; p.cord.visible = false; p.panel.visible = true;
+    const fx = world.motion; if (!fx) return;
+    fx.tween(0.34, (k) => { const f = Math.min(1, k / 0.55); p.panel.position.y = 1.9 * (1 - f * f) + (k > 0.55 ? Math.sin(((k - 0.55) / 0.45) * Math.PI) * 0.07 : 0); p.panel.rotation.x = Math.sin(k * 14) * 0.05 * (1 - k); }, () => { p.panel.position.y = 0; p.panel.rotation.x = 0; });
+    setTimeout(() => { fx.burst(p.pos.clone().setY(p.floor + 0.1), 'dust', 22, { spread: 0.4, floor: p.floor }); fx.shake(p.pos, 1); }, 180);
+  }
   const wood = new THREE.MeshStandardMaterial({ color: 0x5a3e26, roughness: 0.95 });
   const rope = new THREE.MeshStandardMaterial({ color: 0xb8a070, roughness: 1 });
   const doors = (world.doorways || []).filter((d) => {
@@ -46,7 +53,7 @@ export function createPallets({ world, scene, grid, rng }) {
   function drop(p, player, hunter, others = []) {
     if (p.state !== 'up') return false;
     p.state = 'down';
-    p.rolled.visible = false; p.cord.visible = false; p.panel.visible = true;
+    fall(p);
     // le joueur reste de son côté
     const side = Math.sign(player.pos.clone().sub(p.pos).dot(p.normal)) || 1;
     const inBox = p.box.clone().expandByScalar(0.35).containsPoint(new THREE.Vector3(player.pos.x, p.floor + 0.5, player.pos.z));
@@ -63,7 +70,7 @@ export function createPallets({ world, scene, grid, rng }) {
   // volet tombé chez un autre joueur (multijoueur) : même effet ici, sans rejouer les règles
   function dropRemote(p) {
     if (p.state !== 'up') return false;
-    p.state = 'down'; p.rolled.visible = false; p.cord.visible = false; p.panel.visible = true;
+    p.state = 'down'; fall(p);
     grid.dyn.add(p.box);
     return true;
   }
@@ -77,6 +84,7 @@ export function createPallets({ world, scene, grid, rng }) {
   function destroy(p) {
     if (p.state === 'broken') return;
     p.state = 'broken'; grid.dyn.delete(p.box); scene.remove(p.g);
+    world.motion?.burst(p.pos, 'wood', 34, { spread: 0.55, floor: p.floor }); world.motion?.shake(p.pos, 1.2);
   }
   return {
     destroy, dropRemote, under, pushOut,

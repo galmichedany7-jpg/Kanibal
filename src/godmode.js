@@ -66,6 +66,7 @@ export function createGodMode(g) {
     <div class="row">Chat de proximité : <button data-c="echo">Écho de ma voix (5 m devant moi)</button> <small>parlez, tournez autour, passez derrière un mur</small></div>
     <div class="row">Équilibrage : <button data-c="hatch">Ouvrir la trappe</button><button data-c="mouths">Changer les bouches d'ombre</button><button data-c="pallet">Aller au volet le plus proche</button></div>
     <div class="row">Passages : <button data-c="goChimney">Aller à une cheminée</button><button data-c="goPond">Aller à l'étang</button><button data-c="goWindow">Aller à une fenêtre</button><button data-c="trapOff">Désarmer un piège devant moi</button><button data-c="shutter">Volet tombé devant moi</button></div>
+    <div class="row">Animations : <button data-c="fxCrows">Corbeaux devant moi</button><button data-c="fxRat">Rat</button><button data-c="fxLamps">Secouer les lampes</button><button data-c="fxGlass">Éclats de verre</button><button data-c="fxAct">Geste suivant</button><button data-c="fxNoise">Vitre brisée à 25 m</button></div>
     <div class="row">Mode exorciste : <button data-c="downAll">Mettre la secte à terre</button><button data-c="bringBots">Amener la secte</button><button data-c="resetCd">Recharger mes pouvoirs</button></div>
     <div class="row">Divers :<button data-c="games">Remettre les mini-jeux</button><button data-c="sense">Recharger « sentir »</button></div>
     <div class="row toggles">
@@ -93,13 +94,24 @@ export function createGodMode(g) {
   syncStage();
 
   // outils de la partie (voir game.js → cheat)
-  let tierN = -1, trialN = -1;
+  let tierN = -1, trialN = -1, actN = -1;
+  function fx(k) {
+    const m = world.motion, p = g.player || window.kanibal?.player; if (!m || !p) return;
+    const at = (d, y = 1.4) => p.pos.clone().add({ x: -Math.sin(p.yaw) * d, y, z: -Math.cos(p.yaw) * d });
+    if (k === 'fxCrows') { const f = m.flocks[0]; f.pos.copy(at(7, 0)); f.fly = -1; }
+    if (k === 'fxRat') m.forceRat();
+    if (k === 'fxLamps') m.shake(p.pos, 2, 14);
+    if (k === 'fxGlass') { m.burst(at(1.6), 'glass', 40, { floor: p.pos.y }); m.burst(at(1.6), 'wood', 14, { floor: p.pos.y }); }
+    if (k === 'fxAct') { const L = ['grab', 'smash', 'pull', 'throw', 'use', 'pray'], a = L[++actN % L.length]; p.hands?.act(a); for (const b of g.game.bots || []) b.model?.play?.(a); }
+    if (k === 'fxNoise') window.kanibal.sound.shatter(at(25), 1);
+  }
   el.addEventListener('click', (e) => {
     const c = e.target.dataset?.c;
     if (!c || !g.game) return;
     const [k, v] = c.split(':'), C = g.game.cheat;
     if (k === 'echo') { g.echo?.().then((m) => { e.target.textContent = m === 'écho actif' ? "Couper l'écho" : 'Écho de ma voix (5 m devant moi)'; if (m && m !== 'écho actif' && m !== 'écho coupé') e.target.textContent += ` (${m})`; }); return; }
     if (['goChimney', 'goPond', 'goWindow', 'trapOff', 'shutter'].includes(k)) C[k]?.();
+    if (k.startsWith('fx')) fx(k);
     if (k === 'skip') C.skip(+v);
     if (k === 'time') C.setTime(+v);
     if (k === 'add') C.addPortions(+v);

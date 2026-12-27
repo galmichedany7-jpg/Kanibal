@@ -219,7 +219,10 @@ export function furnishRoom(B, b, room, rng, world) {
       if (!spot) continue;
       if (spot[0] !== Math.floor(x) || spot[1] !== Math.floor(z)) { x = spot[0] + 0.5; z = spot[1] + 0.5; }
       const P = new Placer(B, wx(x), lv.y, wz(z), 0);
+      const n0 = world.sources.length, i = world.modelSpots.filter((s) => s.name === name).length;
       build(name, P);
+      // motion.js les fait se balancer (seulement les modèles : un par lampe)
+      if (world.modelSpots.filter((s) => s.name === name).length > i) (world.swing ||= []).push({ name, i, x: P.x, z: P.z, top: P.y + ctx.ceil, src: world.sources.slice(n0) });
     }
   };
 

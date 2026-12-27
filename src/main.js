@@ -17,6 +17,7 @@ import { createGame } from './game.js';
 import { createExoGame } from './exogame.js';
 import { createVoiceMeter } from './voice.js';
 import { createProximityChat } from './proximity.js';
+import { createMotion } from './motion.js';
 import { buildNav } from './nav.js';
 import { cultSpawn, exoSpawn, groupAround } from './spawns.js';
 import { net, Net } from './net.js';
@@ -72,7 +73,10 @@ player.onLand = (force) => { sound.footstep(world.surfaceAt(player.pos), force *
 player.onFall = (drop) => game?.onFall?.(drop);
 player.onJump = () => { sound.effort(0.25); };
 player.onClimb = (rise) => { sound.effort(0.5); sound.footstep(world.surfaceAt(player.pos), 0.8); game?.onClimb?.(rise); };
-const hands = createHands(camera, () => role);   // nos mains, visibles quand on grimpe ou qu'on enjambe
+const hands = createHands(camera, () => role);   // nos mains : gestes, escalade, objet tenu
+player.hands = hands;
+const motion = world.motion = createMotion({ world, scene, camera, player, sound });   // vent, lampes, débris, corbeaux…
+motion.actors = () => (online ? online.remotes.list.filter((r) => r.shown).map((r) => r.pos) : game?.hunter?.active ? [game.hunter.pos] : (game?.bots || []).filter((b) => b.state !== 'dead' && b.state !== 'hidden').map((b) => b.pos));
 
 // ---------------------------------------------------------------- lampe torche
 const torch = new THREE.SpotLight(0xfff0d0, 28, 22, 0.48, 0.55, 1.6);
@@ -459,14 +463,14 @@ function frame(now) {
     }
     online.remotes.update(dt, t);
     voice.setMuted(!!game.state.lost?.mouth || !!game.state.spectating);
-    voice.update(dt, settings.get().micMode === 'ptt' ? keys.has('KeyB') : true);
+    voice.update(dt, settings.get().micMode === 'ptt' ? keys.has('KeyB') : true, proximity?.outDb());
     online.voice?.update(dt);
     proximity?.update(dt, player);
   } else if (state === 'play') {
     player.update(dt, game.ui || game.frozen ? noInput : input);
     game.update(dt, t, input);
     voice.setMuted(!!game.state.lost?.mouth);
-    voice.update(dt, settings.get().micMode === 'ptt' ? keys.has('KeyB') : true);
+    voice.update(dt, settings.get().micMode === 'ptt' ? keys.has('KeyB') : true, proximity?.outDb());
     proximity?.update(dt, player);
   } else if (state === 'hub' || state === 'brief') {
     // au menu : la caméra respire doucement dans le hall
@@ -474,7 +478,8 @@ function frame(now) {
     player.applyCamera(dt);
     preview.update(t, dt);
   } else if (state === 'end' || state === 'pause') voice.update(dt, false);
-  hands.update(player);
+  hands.update(player, dt);
+  if (state !== 'pause' || online) motion.update(dt);
   world.update(t, dt, camera.position);
   moon.position.copy(player.pos).addScaledVector(MOON_DIR, 60);
   moon.target.position.copy(player.pos);

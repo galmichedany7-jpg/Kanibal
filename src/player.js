@@ -355,9 +355,15 @@ export class Player {
     const mk = this.move ? Math.sin((this.move.k || 0) * Math.PI) : 0;
     const dip = this.kick * 0.09, tilt = this.move?.kind === 'vault' ? 0.13 : 0.06;
 
+    // le corps penche dans les pas de côté et respire à l'arrêt (plus fort une fois essoufflé)
+    const lat = (this.vel.x * Math.cos(this.yaw) - this.vel.y * Math.sin(this.yaw)) / SPEED.run;
+    this.lean = (this.lean || 0) + ((this.mode === 'normal' ? Math.max(-1, Math.min(1, lat)) * 0.022 : 0) - (this.lean || 0)) * Math.min(1, dt * 7);
+    this.breathT = (this.breathT || 0) + dt * (1.5 + (1 - this.stamina) * 3);
+    const breath = Math.sin(this.breathT) * (0.0025 + (1 - this.stamina) * 0.007) * (1 - moving * 0.7);
+
     const cam = this.camera;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-    cam.position.set(this.pos.x + c * bobX, this.camY + bobY - dip, this.pos.z - s * bobX);
-    cam.rotation.set(this.pitch - dip * 0.5 - mk * 0.1, this.yaw, -bobX * 0.4 + mk * tilt);
+    cam.position.set(this.pos.x + c * bobX, this.camY + bobY - dip + breath, this.pos.z - s * bobX);
+    cam.rotation.set(this.pitch - dip * 0.5 - mk * 0.1, this.yaw, -bobX * 0.4 + mk * tilt - this.lean);
   }
 }

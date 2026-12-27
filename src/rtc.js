@@ -76,6 +76,7 @@ export function createVoiceNet({ net, voice, proximity, remotes, player }) {
       const t = localTrack();
       if (!t) return;
       if ((player.voice?.range || 0) > 0) hang = 0.5; else hang -= dt;
+      if (voice.echo) hang = 0;   // ce que capte le micro n'est que l'écho de nos enceintes
       t.enabled = hang > 0;
     },
     drop(id) { const p = pcs.get(id); if (p) { p.pc.close(); pcs.delete(id); proximity.removePeer(id); } },

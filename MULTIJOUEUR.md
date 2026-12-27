@@ -119,6 +119,6 @@ Pour l'**application Electron**, il n'y a pas de domaine à deviner : il faut la
 | Fouille des cachettes, bouches d'ombre, épreuves partagées, évasion par la trappe | écrit, pas testé entre deux joueurs |
 | Lanceur : installation, mise à jour, jeu installé contre navigateur | testé en local ; fichiers publiés sur GitHub contrôlés (empreintes) |
 | Serveur Render | en ligne sur https://kanibal.onrender.com : page, connexion et salon à deux testés par internet |
-| Chat vocal WebRTC | la mise en relation passe par le serveur ; **le son n'a pas été testé** (pas de micro dans l'environnement de test) |
+| Chat vocal WebRTC | la voix passe (entendue pendant un playtest) ; un écho a été signalé, l'anti-écho ajouté depuis (`ECHO` dans `rules.js`) n'est testé qu'avec un faux micro |
 | Compte KSV | écrit, pas testé avec un vrai jeton (format à nous donner) |
 | Partie à 6 et partie par internet | pas testé |

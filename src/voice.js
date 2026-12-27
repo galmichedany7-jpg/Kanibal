@@ -21,7 +21,8 @@ export function createVoiceMeter(player) {
     if (state !== 'off') return;
     state = 'asking';
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      // « all » : l'anti-écho retire tout le son de l'ordinateur, y compris nos voix rejouées en 3D (navigateur ancien : simple « oui »)
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: 'all', noiseSuppression: true, autoGainControl: false } });
       const ctx = new AudioContext();
       const src = ctx.createMediaStreamSource(stream);
       analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
@@ -43,9 +44,12 @@ export function createVoiceMeter(player) {
   }
   // bruit de fond (ventilateur, clavier…) : suit vite les baisses, lentement les hausses
   let floorDb = -60, lastDb = -100, loudFor = 0;
+  // anti-écho : la voix des autres, sortie de nos enceintes, ne doit pas repartir dans notre micro (rules.js → ECHO)
+  let playDb = -100, playT = 0, keepT = 0, over = 0, echo = false;
 
   return {
     start,
+    get echo() { return echo; },   // on n'entend sans doute que nos enceintes : rien n'est envoyé
     get stream() { return stream; },   // le flux du micro (chat de proximité : réseau, écho de test)
     // niveau brut (0..1) pour le test du micro dans les Paramètres
     level: () => (state === 'on' ? read() : 0),
@@ -54,7 +58,8 @@ export function createVoiceMeter(player) {
     // la bouche sacrifiée : muet pour toute la partie
     setMuted(m) { muted = m; },
     // ptt : touche « parler » enfoncée (mode appuyer pour parler)
-    update(dt, ptt = false) {
+    // outDb : force des voix qui sortent de nos enceintes en ce moment (proximity.js)
+    update(dt, ptt = false, outDb = -100) {
       const pttMode = settings.get().micMode === 'ptt';
       let raw = state === 'on' && !muted && !mute && (!pttMode || ptt) ? read() : 0;
       if (state === 'on') {
@@ -63,6 +68,12 @@ export function createVoiceMeter(player) {
         const above = lastDb > floorDb + V.gate;
         loudFor = above ? loudFor + dt : 0;
         if (!above || loudFor < V.hold) raw = 0;
+        const E = R.ECHO;
+        if (outDb > E.floor && outDb >= playDb) { playDb = outDb; playT = E.hold; } else if ((playT -= dt) <= 0) playDb = outDb;
+        over = lastDb > playDb - E.margin ? over + dt : 0;
+        if (over > 0.06) keepT = E.keep; else keepT -= dt;
+        echo = settings.get().micOut !== 'headset' && playDb > E.floor && keepT <= 0;
+        if (echo) { raw = 0; loudFor = 0; }
       }
       smooth += (raw - smooth) * Math.min(1, dt * (raw > smooth ? 12 : 6));
       if (smooth > peak) { peak = smooth; peakHold = 0.6; } else if ((peakHold -= dt) <= 0) peak = Math.max(smooth, peak - dt * 0.8);

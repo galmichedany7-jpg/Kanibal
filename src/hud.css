@@ -162,3 +162,12 @@ body.exo #inv, body.exo #sense, body.exo #body, body.exo #fx, body.exo #battery 
 #hide-view.log { background: radial-gradient(ellipse 16% 20% at 50% 50%, transparent 0 70%, #070402 100%); }
 #hide-view.hay { background: repeating-linear-gradient(70deg, rgba(60, 44, 12, 0.6) 0 3px, transparent 3px 11px), radial-gradient(ellipse 26% 18% at 50% 52%, transparent 0 60%, rgba(30, 22, 6, 0.98) 100%); }
 #subliminal { inset: 0; display: grid; place-items: center; font-size: 13vh !important; color: #fff; opacity: 1 !important; background: rgba(120, 0, 0, 0.35); letter-spacing: 0.2em; }
+
+/* ---------- petites animations de l’interface */
+@keyframes lift { from { transform: translateY(0.7em) scale(0.8); opacity: 0.2; } 60% { transform: translateY(-0.18em) scale(1.06); } }
+@keyframes panelin { from { transform: translateX(-50%) translateY(1em); opacity: 0; } }
+@keyframes fadein { from { opacity: 0; } }
+.slot.sel img { animation: lift 0.24s ease-out; }
+#qte:not([hidden]) { animation: panelin 0.2s ease-out; }
+#prompt:not(:empty) { animation: fadein 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .slot.sel img, #qte, #prompt { animation: none !important; } }

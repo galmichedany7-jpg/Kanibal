@@ -64,7 +64,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     const d = { id, portions: R.ITEMS[id].portions, pos: new THREE.Vector3(p.x, p.y, p.z), mesh, spot, nid, claimed: null };
     drops.push(d); return d;
   }
-  function removeMeat(d, remote = false) { if (net && !remote && d.nid) net.event('take', { nid: d.nid }); scene.remove(d.mesh); const i = drops.indexOf(d); if (i >= 0) drops.splice(i, 1); for (const b of bots) if (b.target === d) b.target = null; }
+  function removeMeat(d, remote = false, from = null) { if (net && !remote && d.nid) net.event('take', { nid: d.nid }); { const r = from && remotes?.get(from); if (r?.shown && world.motion) world.motion.take(d.mesh, (o) => o.copy(r.pos).setY(r.pos.y + 1.1)); else scene.remove(d.mesh); } const i = drops.indexOf(d); if (i >= 0) drops.splice(i, 1); for (const b of bots) if (b.target === d) b.target = null; }
   const spots = world.meatSpots.filter((s) => Math.hypot(s.x - tub.x, s.z - tub.z) > R.MEAT.minDistFromTub && nav.nearest(new THREE.Vector3(s.x, s.y, s.z), 1.5) >= 0);
   if (net) for (const m of initialMeat(world, shared)) addMeat(m.id, m.spot, m.spot, m.nid);
   else for (const s of rng.shuffle(spots).slice(0, X.meat.start)) addMeat(rng.next() < R.MEAT.bigChance ? 'meatBig' : 'meat', s, s);
@@ -128,6 +128,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     (() => { const grp = new THREE.Group(); const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.012, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc8a040, metalness: 0.7, roughness: 0.3, emissive: 0x201000 })); grp.add(disc); return grp; })(),
   ];
   if (hasModel('fiole')) loadModel('fiole', { size: 0.14, axis: 'max', texSize: 128 }).then((m) => { if (m) { m.position.y = -0.06; toolMeshes[1].clear(); toolMeshes[1].add(m); } }).catch(() => {});
+  const SWING = 0.46;
   let swing = 0, swings = 0;   // swings : envoyé aux autres joueurs pour montrer le coup
   function refreshHeld() {
     held.clear();
@@ -155,6 +156,16 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     clearTimeout(tierTimer); tierTimer = setTimeout(() => tierEl.classList.remove('on'), dur * 1000);
   }
   function flash(c = 'rgba(150,0,0,0.5)') { flashEl.style.background = c; flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); }
+
+  // un bruit qui porte (vitre) : on nous dit d'où il vient, et une marque reste sur place quelques secondes
+  const noises = [];
+  function hearNoise(pos, text) {
+    const d = pos.distanceTo(player.pos); if (d > R.WINDOW.noise) return;
+    let a = Math.atan2(pos.x - player.pos.x, pos.z - player.pos.z) - (player.yaw + Math.PI); a = Math.atan2(Math.sin(a), Math.cos(a));
+    const side = Math.abs(a) < 0.7 ? 'devant vous' : Math.abs(a) > 2.4 ? 'derrière vous' : a > 0 ? 'à gauche' : 'à droite', dy = pos.y - 1 - player.pos.y;
+    toast(`${text} ${side}${dy > 2 ? ', plus haut' : dy < -2 ? ', plus bas' : ''} (${Math.round(d)} m).`, 4);
+    noises.push({ pos, t: R.WINDOW.mark });
+  }
 
   // marqueurs à travers les murs (prière, double)
   const marks = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.4, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xff3020, depthTest: false, transparent: true, opacity: 0.9 }), 8);
@@ -476,7 +487,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     if (best.injuries[part]) { toast(`${best.name} a déjà ${{ leg: 'la jambe brisée', eye: "l'œil brûlé", mouth: 'la bouche scellée' }[part]}. Choisissez une autre blessure.`); return true; }
     if (net) net.event('injure', { part }, best.id);
     best.injuries[part] = true; (best.injT ||= {})[part] = R.INJURY.time; best.punished = (best.punished || 0) + 1;
-    swing = 0.35; swings++; sound.screech(best.eye(new THREE.Vector3()), best.injuries.mouth && part !== 'mouth' ? 0.2 : 0.8); flash('rgba(160,0,0,0.25)');
+    swing = SWING; swings++; sound.screech(best.eye(new THREE.Vector3()), best.injuries.mouth && part !== 'mouth' ? 0.2 : 0.8); flash('rgba(160,0,0,0.25)');
     if (part === 'eye') sound.splash(best.eye(new THREE.Vector3())); else if (part === 'mouth') sound.whisper(null, 0.8);
     g.stats.injuries = (g.stats.injuries || 0) + 1;
     toast(`${best.name} : ${{ leg: 'jambe brisée (il ne court plus)', eye: 'œil brûlé (il voit moins loin)', mouth: 'bouche scellée (il ne parle plus)' }[part]} pendant ${R.INJURY.time} s après sa sortie.`);
@@ -485,20 +496,20 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
   // v0.9 : un seul outil en main, le crucifix (clic). 2 coups = à terre. Les blessures se font devant la cage ([1] [2] [3]).
   function useTool() {
     if (g.carrying || g.ended || g.cd.cross > 0 || g.stunT > 0) return;
-    g.cd.cross = X.cross.cd; swing = 0.3; swings++; sound.stomp(player.pos, 0.4);
+    g.cd.cross = X.cross.cd; swing = SWING; swings++; sound.stomp(player.pos, 0.4);
     const b = bots.find((o) => inFront(o, X.cross.range, 0.75));
     if (b) hitBot(b, 'leg', 'Coup de crucifix !');
   }
   function pray() {
     if (g.cd.pray > 0) { toast(`Prière : encore ${Math.ceil(g.cd.pray)} s.`); return; }
-    g.cd.pray = X.pray.cd; net?.event('prayer', { pos: P3(player.pos) }); sound.whisper(null, 1); flash('rgba(255,230,180,0.2)');
+    g.cd.pray = X.pray.cd; player.hands?.act('pray'); net?.event('prayer', { pos: P3(player.pos) }); sound.whisper(null, 1); flash('rgba(255,230,180,0.2)');
     let n = 0;
     for (const b of bots) if (b.state !== 'dead' && b.pos.distanceTo(player.pos) < X.pray.range) { b.revealed = X.pray.show; n++; }
     toast(n ? `La prière révèle ${n} membre${n > 1 ? 's' : ''} de la secte.` : 'Personne dans les environs.');
   }
   function salt() {
     if (g.cd.salt > 0) { toast(`Ligne de sel : encore ${Math.ceil(g.cd.salt)} s.`); return; }
-    g.cd.salt = X.salt.cd;
+    g.cd.salt = X.salt.cd; player.hands?.act('throw');
     const f = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), r = new THREE.Vector3(-f.z, 0, f.x);
     const c = player.pos.clone().addScaledVector(f, 1.2);
     const a = c.clone().addScaledVector(r, -X.salt.len / 2), b = c.clone().addScaledVector(r, X.salt.len / 2);
@@ -510,6 +521,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     sound.rummage(c); toast('Ligne de sel tracée : qui la franchit est paralysé.');
   }
   function doDouble() {
+    if (double || !(g.cd.double > 0)) player.hands?.act('pray');
     if (double) {   // échanger : on reprend le corps du double
       const p = double.pos.clone(), yaw = double.yaw;
       double.pos.copy(player.pos); double.yaw = player.yaw;
@@ -670,8 +682,8 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       if (g.ended) return;
       const b = of(e.from), snd = e.r ? null : sound;   // e.r : rattrapage après une coupure
       switch (e.k) {
-        case 'take': { const d = drops.find((x) => x.nid === e.nid); if (d) removeMeat(d, true); break; }
-        case 'drop': if ((e.it?.id === 'meat' || e.it?.id === 'meatBig') && !drops.some((d) => d.nid === e.nid)) addMeat(e.it.id, { x: e.pos[0], y: e.pos[1], z: e.pos[2] }, null, e.nid); break;
+        case 'take': { const d = drops.find((x) => x.nid === e.nid); if (d) removeMeat(d, true, e.r ? null : e.from); break; }
+        case 'drop': if ((e.it?.id === 'meat' || e.it?.id === 'meatBig') && !drops.some((d) => d.nid === e.nid)) addMeat(e.it.id, { x: e.pos[0], y: e.pos[1], z: e.pos[2] }, null, e.nid); { const d = drops.at(-1); if (d?.nid === e.nid && !e.r && !(e.spot >= 0)) world.motion?.toss(d.mesh, d.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0))); } break;
         case 'escape':
           if (g.carrying !== b || !b) break;
           g.carrying = null; g.stunT = R.CARRY.stun;
@@ -693,20 +705,20 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
           else if (e.kind === 'musicbox') sound.musicbox({ x: pos.x, y: pos.y + 0.2, z: pos.z }, R.EFFECTS.musicbox);
           break;
         }
-        case 'trapGone': for (const tr of world.traps || []) if (tr.armed && tr.pos.distanceTo(V3(e.pos)) < 0.2) { tr.armed = false; tr.mesh.rotation.x = 0.3; } break;
+        case 'trapGone': for (const tr of world.traps || []) if (tr.armed && tr.pos.distanceTo(V3(e.pos)) < 0.2) { tr.armed = false; tr.mesh.rotation.x = 0.3; world.motion?.hop(tr.mesh); } break;
         case 'trapArm': for (const tr of world.traps || []) if (!tr.armed && tr.pos.distanceTo(V3(e.pos)) < 0.2) { tr.armed = true; tr.armT = R.FRIENDLY_FIRE.arm; tr.mesh.rotation.x = 0; snd?.creak(tr.pos, 0.6); } break;
         case 'lockFail': { const c = world.cages?.[e.c]; if (c && !e.r) { snd.slam(c.lock, 0.7); if (c.lock.distanceTo(player.pos) < R.HUNTER.noise.lockFail) toast('Un crochet ripe dans une serrure : quelqu’un tente de sortir de sa cage.', 2.5); } break; }
         case 'chimney': for (const i of [e.a, e.b]) { const c = chimneys.list[i]; if (c && !e.r) { snd.rummage(c.pos); smokePuff(c.front.clone().setY(c.floor + 0.4), 3, 0.9); } } break;
         case 'smoke': { const p = V3(e.pos); for (let k = 0; k < 4; k++) smokePuff(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)), R.EFFECTS.incense, 2.4); break; }
-        case 'window': { const w = world.windows?.[e.i]; if (w && !w.broken) { w.broken = true; w.box.off = true; { const b = w.box.clone(); b.noClimb = true; grid.dyn.add(b); } world.breakGlass?.(w); snd?.shatter(w.pos.clone().setY(w.y + 1.5), 1); } break; }
+        case 'window': { const w = world.windows?.[e.i]; if (w && !w.broken) { w.broken = true; w.box.off = true; { const b = w.box.clone(); b.noClimb = true; grid.dyn.add(b); } world.breakGlass?.(w); snd?.shatter(w.pos.clone().setY(w.y + 1.5), 1); if (!e.r) hearNoise(w.pos.clone().setY(w.y + 1), 'Une vitre se brise'); } break; }
         case 'pallet': {
           const pl = pallets.list[e.i]; if (!pl || pl.state !== 'up') break;
           const hit = pallets.under(pl, player.pos);
-          pallets.dropRemote(pl); snd?.slam(pl.pos, 1);
+          pallets.dropRemote(pl); snd?.slam(pl.pos, 1, 6);
           if (hit) { pallets.pushOut(pl, player); g.stunT = R.PALLET.stun; flash('rgba(160,0,0,0.6)'); banner('SONNÉ', `Un volet s'abat sur vous : sonné ${R.PALLET.stun} s. Marchez contre le volet pour le casser.`, 3); }
           break;
         }
-        case 'palletBreak': { const pl = pallets.list[e.i]; if (pl) pallets.destroy(pl); break; }
+        case 'palletBreak': { const pl = pallets.list[e.i]; if (pl) { pallets.destroy(pl); snd?.slam(pl.pos, 0.9, 6); } break; }
         case 'mouths': if (e.r) mouths.setOpen(e.open); break;
       }
     });
@@ -792,6 +804,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       // marqueurs
       let n = 0;
       for (const b of bots) if ((b.revealed > 0 || g.cheats.xray) && b.state !== 'dead' && n < 8 && b.pos.distanceTo(player.pos) > 2.5) marks.setMatrixAt(n++, m4.compose(new THREE.Vector3(b.pos.x, b.pos.y + 2.2 + Math.sin(t * 4) * 0.08, b.pos.z), q, sc.setScalar(Math.min(1, b.pos.distanceTo(player.pos) / 9))));   // discret de près
+      for (let i = noises.length - 1; i >= 0; i--) { const o = noises[i]; if ((o.t -= dt) <= 0) { noises.splice(i, 1); continue; } const k = 1.3 + Math.sin(t * 10) * 0.3; if (n < 8) marks.setMatrixAt(n++, m4.compose(o.pos.clone().setY(o.pos.y + 0.8), q.identity(), sc.setScalar(k))); }
       sc.setScalar(1); marks.count = n; marks.instanceMatrix.needsUpdate = true;
       let nc = 0;
       if (g.carrying) for (const c of world.cages || []) { q.setFromEuler(new THREE.Euler(0, t * 1.5, 0)); cageMarks.setMatrixAt(nc++, m4.compose(new THREE.Vector3(c.pos.x, c.pos.y + 1.9 + Math.sin(t * 3) * 0.1, c.pos.z), q, sc)); }
@@ -799,8 +812,13 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       cageMarks.count = nc; cageMarks.instanceMatrix.needsUpdate = true;
       // l'outil en main se balance quand on frappe
       if (swing > 0) swing -= dt;
-      held.rotation.x = swing > 0 ? -Math.sin((swing / 0.3) * Math.PI) * 0.9 : 0;
-      held.position.y = -0.26 + Math.sin(t * 2) * 0.004;
+      if (player.hands) player.hands.sway(held, { x: 0.24, y: -0.26, z: -0.48 }, player, dt, t);
+      if (swing > 0) {   // armé en haut à droite, abattu en travers, puis retour
+        const u = 1 - swing / SWING, up = u < 0.22 ? u / 0.22 : Math.max(0, 1 - (u - 0.22) / 0.16), hit = u < 0.22 ? 0 : Math.sin(Math.min(1, (u - 0.22) / 0.78) * Math.PI) ;
+        held.rotation.x += up * 0.7 - hit * 1.25; held.rotation.z += -up * 0.35 + hit * 0.75; held.rotation.y += hit * 0.35;
+        held.position.x += up * 0.07 - hit * 0.2; held.position.y += up * 0.13 - hit * 0.02; held.position.z -= hit * 0.16;
+      }
+      world.motion?.pulse(drops, dt);
       if (mouths.update(dt, t)) { net?.event('mouths', { open: mouths.openIdx }); toast(`Les bouches d'ombre changent. Ouvertes : ${mouths.open.map((m) => m.name).join(', ')}.`, 4); }
       // le membre porté se débat (rules.js → EXO.wiggle) ; sonné : on ne bouge plus
       if (!net && g.carrying && (g.wiggleT = (g.wiggleT || 0) + dt) >= X.wiggle) wiggleFree();
@@ -828,6 +846,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       const key = tgt?.type || null;
       g.blessing = tgt?.type === 'tub' && input.down('KeyE') && g.cd.bless <= 0;
       if (key !== holdKey) { hold = 0; holdKey = key; }
+      if (player.hands) player.hands.work = hold > 0 && !g.blessing ? 'pry' : null;
       if (tgt?.type === 'tub' && input.down('KeyE') && g.cd.bless <= 0) {
         hold += dt;
         if (hold > 0.1 && Math.random() < dt * 4) sound.whisper(tub, 0.5);
@@ -865,9 +884,9 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
           } else toast(`Personne dans ${R.SEARCHABLE[t.s.name]}.`);
           return true;
         }
-        if (t?.type === 'body') { if (net) { net.event('pickup', {}, t.b.id); g.carryT = 0; } g.carrying = t.b; g.wiggleT = 0; t.b.state = 'carried'; t.b.setVisible(false); t.b.stop(); toast(`Vous portez ${t.b.name}. Vite, une cage : ${nearestCageName()}.`); sound.squelch(t.b.pos, 0.5); return true; }
+        if (t?.type === 'body') { player.hands?.act('grab'); if (net) { net.event('pickup', {}, t.b.id); g.carryT = 0; } g.carrying = t.b; g.wiggleT = 0; t.b.state = 'carried'; t.b.setVisible(false); t.b.stop(); toast(`Vous portez ${t.b.name}. Vite, une cage : ${nearestCageName()}.`); sound.squelch(t.b.pos, 0.5); return true; }
         if (t?.type === 'cage') { cageBot(g.carrying, t.cage); return true; }
-        if (t?.type === 'meat') { removeMeat(t.d); sound.whisper(t.d.pos, 0.5); smokePuff(t.d.pos); toast('La viande bénie noircit et pourrit.'); return true; }
+        if (t?.type === 'meat') { player.hands?.act('grab'); world.motion?.burst(t.d.pos, 'meat', 14, { spread: 0.1, floor: t.d.pos.y - 0.05 }); removeMeat(t.d); sound.whisper(t.d.pos, 0.5); smokePuff(t.d.pos); toast('La viande bénie noircit et pourrit.'); return true; }
         return t?.type === 'tub';
       }
       return false;

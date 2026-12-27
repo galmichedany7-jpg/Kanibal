@@ -3,6 +3,7 @@
 // pour pouvoir interpoler entre deux instantanés : le mouvement reste fluide même si le réseau hoquette.
 import * as THREE from 'three';
 import { loadCharacter } from './characters.js';
+import { ACTS, WORKS } from './hands.js';
 import { applyLook, DEFAULT_LOOK } from './cosmetics.js';
 
 export const SNAP_HZ = 15;
@@ -19,6 +20,7 @@ export function snapshot(net, player, extra = {}) {
     p: [+p.x.toFixed(2), +(p.y - (player.sink || 0)).toFixed(2), +p.z.toFixed(2)],
     y: +player.yaw.toFixed(3), pi: +player.pitch.toFixed(2),
     sp: +(player.speed || 0).toFixed(2), cr: player.crouching ? 1 : 0, ...(ANIMS[player.anim] ? { an: ANIMS[player.anim] } : {}),
+    ...(player.hands?.net() || {}),
     vr: player.voice?.range || 0, vl: +(player.voice?.level || 0).toFixed(2),
     ...extra,
   };
@@ -36,6 +38,7 @@ class Remote {
     this.injuries = { leg: false, eye: false, mouth: false };
     this.hide = -1; this.cage = -1; this.carry = null; this.blessing = false; this.extra = {};
     this.seen = false; this.stepAcc = 0; this.lastStep = this.pos.clone();
+    this.prev = this.pos.clone(); this.prevYaw = 0; this.side = 0; this.fwd = 1; this.turn = 0;
     this.model = null;
     loadCharacter(this.role === 'exo' ? 'exorciste' : 'secte').then((c) => {
       if (!c) return;
@@ -81,6 +84,14 @@ class Remote {
       }
       while (b.length > 2 && b[1].ts < at - 400) b.shift();
     }
+    // vitesse réelle et rotation : le corps avance, recule, se déplace de côté, pivote (characters.js)
+    if (dt > 0) {
+      const f = 1 - Math.exp(-dt * 10), ry = this.yaw + Math.PI, vx = (this.pos.x - this.prev.x) / dt, vz = (this.pos.z - this.prev.z) / dt, v = Math.hypot(vx, vz) || 1;
+      let dyaw = this.yaw - this.prevYaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      if (v > 0.4 && v < 15) { this.side += ((vx * Math.cos(ry) - vz * Math.sin(ry)) / v - this.side) * f; this.fwd += ((vx * Math.sin(ry) + vz * Math.cos(ry)) / v - this.fwd) * f; }
+      this.turn += (Math.max(-6, Math.min(6, dyaw / dt)) - this.turn) * f;
+      this.prev.copy(this.pos); this.prevYaw = this.yaw;
+    }
     const shown = this.shown;
     const m = this.model;
     if (m) {
@@ -98,7 +109,9 @@ class Remote {
       m.set({
         mode: ['down', 'caged', 'carried'].includes(this.state) ? this.state : this.blessing ? 'bless' : ANIM_NAME[this.extra.an || 0] || 'stand',
         crouch: this.crouch, pitch: this.pitch, torch: this.torch, carry: !!this.carry, limp: this.injuries.leg,
+        fwd: this.fwd, side: this.side, turn: this.turn, work: WORKS[this.extra.wk || 0] || null, talk: this.voice.mute ? 0 : this.voice.level,
       });
+      if (this.actSeen !== this.extra.gn && this.extra.gn != null) { if (this.actSeen != null || this.extra.gn === 1) m.play(ACTS[this.extra.gk] || 'grab'); this.actSeen = this.extra.gn; }
       m.update(t, dt, this.speed);
     }
     // lampe : dans le sens du regard

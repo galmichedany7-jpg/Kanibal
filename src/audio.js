@@ -334,9 +334,14 @@ export class Sound {
   }
 
   // sortie d'un son : direct + écho
-  out(node, pos = null) {
+  // carry : bruits qui portent loin (vitre, volet) — distance (m) jusqu'où le son garde presque toute sa force
+  out(node, pos = null, carry = 0) {
     let n = node;
-    if (pos) n = n.connect(this.panner(pos));
+    if (pos) {
+      const p = this.panner(pos);
+      if (carry) { p.refDistance = carry; p.rolloffFactor = 0.9; p.maxDistance = 150; }
+      n = n.connect(p);
+    }
     n.connect(this.master);
     n.connect(this.send);
   }
@@ -681,10 +686,10 @@ export class Sound {
   }
 
   // Porte qui claque au loin
-  slam(pos = null, vol = 0.9) {
+  slam(pos = null, vol = 0.9, carry = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, g = new GainNode(this.ctx, { gain: vol });
-    this.out(g, pos);
+    this.out(g, pos, carry);
     this.thump(t, 110, 45, 1, 0.3, g);
     this.burst(t, 'bandpass', 600, 1.5, 0.6, 0.002, 0.12, g);
     this.creak?.(pos, 0.3);
@@ -703,8 +708,8 @@ export class Sound {
   // Vitre brisée : choc, fêlure, éclats qui tintent puis retombent
   shatter(pos = null, vol = 1) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, g = new GainNode(this.ctx, { gain: vol });
-    this.out(g, pos);
+    const t = this.ctx.currentTime, g = new GainNode(this.ctx, { gain: vol * 1.5 });
+    this.out(g, pos, 10);   // s'entend dans tout le manoir et loin dehors
     // le choc, puis la vitre qui se fend
     this.thump(t, 210, 70, 0.8, 0.09, g);
     this.burst(t, 'highpass', 1800, 0.7, 1, 0.001, 0.07, g);
@@ -724,6 +729,30 @@ export class Sound {
       this.grains(t + at, n * 2, span, 3000, 9500, p * 2.2, g);
       for (let k = 0; k < n; k++) { const u = Math.random(); ting(t + at + u * span, 2400 + Math.random() * 5200, p * (1 - u * 0.6), 0.05 + Math.random() * 0.13); }
     }
+  }
+
+  // Corbeau qui s'envole : un cri rauque et des battements d'ailes
+  caw(pos, n = 2) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t0 = ctx.currentTime, g = new GainNode(ctx, { gain: 0.5 });
+    this.out(g, pos, 6);
+    for (let k = 0; k < n; k++) {
+      const t = t0 + k * (0.34 + Math.random() * 0.1), f = 430 + Math.random() * 90;
+      const o = new OscillatorNode(ctx, { type: 'sawtooth', frequency: f }), bp = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1250, Q: 2.2 }), e = new GainNode(ctx);
+      o.frequency.linearRampToValueAtTime(f * 0.72, t + 0.26);
+      this.env_(e, t, 0.5, 0.03, 0.24); o.connect(bp).connect(e).connect(g); o.start(t); o.stop(t + 0.32);
+      this.burst(t, 'bandpass', 1500, 1.5, 0.35, 0.03, 0.2, g);
+    }
+    for (let k = 0; k < 9; k++) this.burst(t0 + k * 0.085, 'bandpass', 500 + Math.random() * 300, 0.8, 0.3 * (1 - k / 11), 0.015, 0.05, g);
+  }
+
+  // Rat : trottinement et petit cri
+  rat(pos) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime, g = new GainNode(ctx, { gain: 0.5 });
+    this.out(g, pos);
+    for (let k = 0; k < 14; k++) this.burst(t + k * 0.055 + Math.random() * 0.02, 'bandpass', 2400 + Math.random() * 1400, 3, 0.16, 0.001, 0.014, g);
+    for (let k = 0; k < 2; k++) { const o = new OscillatorNode(ctx, { frequency: 3400 }), e = new GainNode(ctx), tt = t + 0.1 + k * 0.13; o.frequency.linearRampToValueAtTime(4300, tt + 0.07); this.env_(e, tt, 0.07, 0.01, 0.07); o.connect(e).connect(g); o.start(tt); o.stop(tt + 0.12); }
   }
 
   // Pas lourds (quelqu'un marche derrière)

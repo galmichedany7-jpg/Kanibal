@@ -81,9 +81,11 @@ export async function loadCharacter(kind) {
 
   const names = Object.keys(bones);
   const q = new THREE.Quaternion(), e = new THREE.Euler();
-  const S = { mode: 'stand', crouch: false, pitch: 0, torch: false, carry: false, limp: false };
+  // fwd / side : sens du déplacement par rapport au corps (−1..1) · turn : pivot (rad/s) · work : geste continu · talk : force de la voix
+  const S = { mode: 'stand', crouch: false, pitch: 0, torch: false, carry: false, limp: false, fwd: 1, side: 0, turn: 0, work: null, talk: 0 };
   const bodyCur = [0, 0, 0], bodyTgt = [0, 0, 0];
   const seed = Math.random() * 100;
+  let breathT = 0, pant = 0, twist = 0, talk = 0, lastMode = 'stand', accel = 0, vLast = 0, fidget = null, fidgetT = 3 + Math.random() * 5, stepPh = 0;
   let phase = 0, walk = 0, run = 0, act = null, actT = 0, actLen = 1, pitch = 0, gaze = 0;
 
   const add = (n, x = 0, y = 0, z = 0, k = 1) => { const b = bones[n]; if (b) { b.tgt[0] += x * k; b.tgt[1] += y * k; b.tgt[2] += z * k; } };
@@ -96,7 +98,7 @@ export async function loadCharacter(kind) {
     root, kind, cfg, bones, state: S,
     hold: { L: null, R: null },             // objets tenus : 'hang' (pend au bras) ou 'up' (brandi), voir cosmetics.js
     set(o) { Object.assign(S, o); return char; },
-    play(name, len) { act = name; actT = 0; actLen = len || { swing: 0.5, hit: 0.4, point: 1.2 }[name] || 0.6; },
+    play(name, len) { act = name; actT = 0; actLen = len || { swing: 0.55, hit: 0.4, point: 1.2, grab: 0.6, smash: 0.55, pull: 0.65, throw: 0.5, use: 1, pray: 1.6, land: 0.34 }[name] || 0.6; },
     // groupe accroché à un os, dans le repère du personnage (mètres pour un corps de 1,8 m, y vers le haut)
     mount(boneName) {
       const b = bones[boneName], g = new THREE.Group();
@@ -115,7 +117,8 @@ export async function loadCharacter(kind) {
       run += (clamp((v - 2.7) / 1.4) - run) * ease(6);
       pitch += (S.pitch - pitch) * ease(10);
       const G = (k) => mix(WALK[k], RUN[k], run);
-      phase += (v * dt / (G('cycle') * (S.crouch ? 0.75 : 1))) * Math.PI * 2;
+      const back = S.fwd < -0.35 ? -1 : 1;   // à reculons, les jambes marchent à l'envers
+      phase += (back * v * dt / (G('cycle') * (S.crouch ? 0.75 : 1))) * Math.PI * 2;
       const s = Math.sin(phase), c = Math.cos(phase), w = walk;
 
       for (const n of names) bones[n].tgt.fill(0);
@@ -129,7 +132,9 @@ export async function loadCharacter(kind) {
         add('forearmL', -0.12, -cfg.twist * 0.5, 0); add('forearmR', -0.12, cfg.twist * 0.5, 0);
         add('handL', 0, -cfg.twist * 0.7, 0); add('handR', 0, cfg.twist * 0.7, 0);
       }
-      const breath = Math.sin(T * (1.5 + run)) * (0.02 + run * 0.03);
+      // il s'essouffle en courant et halète encore après
+      pant = clamp(pant + (run > 0.5 ? dt / 4 : -dt / 7)); breathT += dt * (1.5 + run + pant * 3.2);
+      const breath = Math.sin(breathT + seed) * (0.02 + run * 0.02 + pant * 0.055);
       add('chest', breath); add('neck', -breath * 0.7); add('upperarmL', 0, 0, breath * 0.5); add('upperarmR', 0, 0, -breath * 0.5);
       const shift = Math.sin(T * 0.33) * idle;
       add('hips', 0, 0, shift * 0.025); add('spine', 0, 0, -shift * 0.04); add('chest', 0, shift * 0.05, 0);
@@ -138,7 +143,35 @@ export async function loadCharacter(kind) {
 
       // ---- états
       if (S.mode !== 'stand') usePose(POSES[S.mode] || {});
-      if (S.crouch && standing) usePose(POSES.crouch);
+      if ((S.crouch || S.work === 'heal') && standing) usePose(POSES.crouch);
+      if (standing) {
+        // élan et freinage, buste qui penche dans les virages, tête qui part la première
+        if (dt > 0) { accel += (clamp((v - vLast) / dt, -9, 9) - accel) * ease(7); vLast = v; }
+        add('spine', accel * 0.022 * (back > 0 ? 1 : -1), 0, -S.turn * 0.028 * w); add('head', 0, clamp(S.turn * 0.09, -0.4, 0.4), 0);
+        // gestes continus : fouiller, arracher des planches, crocheter, nourrir, relever quelqu'un
+        const W = S.work;
+        if (W === 'rummage' || W === 'heal') { const k = T * 7; add('spine', 0.34); add('chest', 0.18, Math.sin(k * 0.5) * 0.1, 0); add('upperarmL', -0.85 + Math.sin(k) * 0.22, -0.5, Math.cos(k) * 0.12); add('upperarmR', -0.85 - Math.sin(k) * 0.22, 0.5, Math.cos(k) * 0.12); add('forearmL', -0.55 - Math.cos(k) * 0.3); add('forearmR', -0.55 + Math.cos(k) * 0.3); add('head', 0.15, Math.sin(k * 0.4) * 0.15, 0); }
+        else if (W === 'pry') { const j = Math.max(0, Math.sin(T * 6)) ** 2; add('spine', 0.22 - j * 0.35); add('upperarmL', -1.25, -0.55, 0); add('upperarmR', -1.25, 0.55, 0); add('forearmL', -0.35 - j * 0.9); add('forearmR', -0.35 - j * 0.9); add('thighL', -0.3); add('shinL', 0.45); }
+        else if (W === 'pick') { add('spine', 0.25); add('head', 0.25); add('upperarmL', -0.75, -0.6, 0.1); add('upperarmR', -0.75, 0.6, -0.1); add('forearmL', -1.0 + Math.sin(T * 5) * 0.06); add('forearmR', -1.0 + Math.sin(T * 9) * 0.12); }
+        else if (W === 'feed') { usePose(POSES.feed); add('forearmL', Math.sin(T * 5) * 0.1); add('forearmR', Math.sin(T * 5) * 0.1); }
+        // il parle : la tête accompagne, la main libre aussi
+        talk += (clamp(S.talk * 1.6) - talk) * ease(8);
+        if (talk > 0.05) { add('head', Math.sin(T * 8.3) * 0.07 * talk, Math.sin(T * 2.7) * 0.1 * talk, Math.sin(T * 3.9) * 0.05 * talk); if (!W) { add('upperarmL', -0.35 * talk); add('forearmL', (-0.75 + Math.sin(T * 5.1) * 0.35) * talk); add('handL', 0, 0, Math.sin(T * 6.3) * 0.3 * talk); } }
+        // immobile : de temps en temps il se retourne, se gratte le masque, roule des épaules, vacille, s'étire le cou
+        if (idle > 0.9 && S.mode === 'stand' && !W && talk < 0.1 && !S.crouch) {
+          if (fidget) {
+            const u = (fidget.t += dt) / fidget.dur, k = Math.min(1, Math.sin(clamp(u) * Math.PI) * 2.2), z = fidget.z;
+            if (fidget.n === 0) { add('chest', 0, 0.45 * k * z, 0); add('neck', 0, 0.4 * k * z, 0); add('head', 0, 0.55 * k * z, 0); add('hips', 0, 0.12 * k * z, 0); }
+            else if (fidget.n === 1) { add('upperarmL', -1.2 * k, 0, -0.2 * k); add('forearmL', (-1.95 + Math.sin(T * 22) * 0.1) * k); add('head', 0.1 * k, -0.12 * k, 0.16 * k); }
+            else if (fidget.n === 2) { const r2 = Math.sin(u * Math.PI * 4) * k; add('upperarmL', r2 * 0.18, 0, 0.12 * k); add('upperarmR', r2 * 0.18, 0, -0.12 * k); add('chest', -0.12 * k); add('head', -0.15 * k); }
+            else if (fidget.n === 3) { add('hips', 0, 0, 0.07 * k * z); add('spine', 0.1 * k, 0, -0.14 * k * z); add('head', 0.3 * k, 0, 0.2 * k * z); }
+            else { add('head', 0, 0, 0.38 * k * Math.sign(Math.sin(u * Math.PI * 2)) * z); add('neck', -0.08 * k); }
+            if (u >= 1) fidget = null;
+          } else if ((fidgetT -= dt) <= 0) { fidgetT = 4 + Math.random() * 7; fidget = { t: 0, dur: 1.7 + Math.random() * 1.2, n: Math.floor(Math.random() * 5), z: Math.random() < 0.5 ? 1 : -1 }; }
+        } else fidget = null;
+      }
+      if (lastMode === 'jump' && S.mode === 'stand' && !act) char.play('land');
+      lastMode = S.mode;
       if (S.carry) usePose(POSES.carry);
       if (standing) { add('head', -pitch * 0.45); add('neck', -pitch * 0.25); add('chest', -pitch * 0.18); }
       if (S.mode === 'down') { const k = Math.sin(T * 2.1); add('upperarmL', k * 0.22); add('upperarmR', -k * 0.22); add('thighR', k * 0.15); add('spine', 0, k * 0.08, 0); }
@@ -158,6 +191,14 @@ export async function loadCharacter(kind) {
       }
 
       // ---- marche et course (la phase suit la distance parcourue : les pieds ne glissent pas)
+      // de côté : le bassin tourne vers la marche, le buste reste face au regard
+      const tw = clamp(Math.atan2(S.side * back, Math.max(0.2, Math.abs(S.fwd))), -0.95, 0.95) * w;
+      twist += (tw - twist) * ease(8);
+      if (Math.abs(twist) > 0.01) { quick('hips', 0, twist, 0); quick('spine', 0, -twist * 0.6, 0); quick('chest', 0, -twist * 0.4, 0); }
+      // il pivote sur place : de petits pas
+      const pv = clamp((Math.abs(S.turn) - 0.6) / 2) * (1 - w) * (standing ? 1 : 0);
+      stepPh += dt * 11 * pv;
+      if (pv > 0.02) { const a = Math.max(0, Math.sin(stepPh)) * pv, b = Math.max(0, -Math.sin(stepPh)) * pv; quick('thighL', -0.4 * a); quick('shinL', 0.75 * a); quick('thighR', -0.4 * b); quick('shinR', 0.75 * b); }
       if (w > 0.002) {
         const kT = G('thigh') * w * (S.crouch ? 0.8 : 1), kK = G('knee') * w * (S.crouch ? 0.35 : 1), arm = G('arm') * w;
         const limp = S.limp ? 0.55 : 1;
@@ -176,6 +217,7 @@ export async function loadCharacter(kind) {
       const bob = (Math.abs(c) - 1) * G('bob') * w - (S.limp ? Math.max(0, -s) * 0.04 * w : 0);
 
       // ---- gestes
+      let dip = 0;
       if (act) {
         actT += dt; const u = actT / actLen;
         if (u >= 1) act = null;
@@ -183,6 +225,13 @@ export async function loadCharacter(kind) {
           const k = u < 0.35 ? u / 0.35 : 1 - (u - 0.35) / 0.65, hit = u < 0.35 ? k : k * k;
           quick('upperarmR', -2.3 * hit, 0, 0); quick('forearmR', u < 0.35 ? -1.1 * k : 0.2 * k); quick('chest', 0.12 * (u > 0.35 ? k : -k), (u < 0.35 ? -0.35 : 0.45) * k, 0); quick('spine', u > 0.35 ? 0.25 * k : 0);
         } else if (act === 'hit') { const k = Math.sin(u * Math.PI); quick('spine', -0.3 * k, 0.25 * k, 0.1 * k); quick('head', -0.35 * k, -0.3 * k, 0); quick('upperarmL', -0.7 * k, 0, 0.4 * k); quick('upperarmR', -0.6 * k, 0, -0.4 * k); }
+        else if (act === 'grab') { const k = Math.sin(u * Math.PI), d = S.crouch ? 0.4 : 1; quick('spine', 0.5 * k * d, -0.15 * k, 0); quick('chest', 0.2 * k); quick('upperarmR', -1.0 * k, 0, 0.1 * k); quick('forearmR', -0.25 * k); quick('thighL', -0.45 * k * d); quick('shinL', 0.7 * k * d); quick('thighR', -0.25 * k * d); quick('shinR', 0.55 * k * d); }
+        else if (act === 'smash') { const k = u < 0.35 ? -u / 0.35 : Math.sin(((u - 0.35) / 0.65) * Math.PI); quick('chest', 0, 0.5 * k, 0); quick('spine', 0.2 * Math.max(0, k)); quick('upperarmR', -1.35 * Math.abs(k), 0, 0.1 * k); quick('forearmR', k < 0 ? 1.4 * k : -0.35 * k); quick('upperarmL', -0.6 * Math.abs(k)); quick('forearmL', -1.2 * Math.abs(k)); }
+        else if (act === 'pull') { const k = Math.sin(Math.min(1, u * 1.5) * Math.PI / 2) * (1 - Math.max(0, u - 0.7) / 0.3), h = u < 0.35 ? 1 : 1 - (u - 0.35) / 0.65; quick('upperarmL', -2.7 * h * k); quick('upperarmR', -2.7 * h * k); quick('forearmL', -0.6 * k); quick('forearmR', -0.6 * k); quick('spine', (0.4 - h * 0.55) * k); quick('head', -0.4 * h * k); }
+        else if (act === 'throw') { const k = u < 0.35 ? -u / 0.35 : 1 - (u - 0.35) / 0.65; quick('upperarmR', k < 0 ? 0.7 * k : -1.5 * k); quick('forearmR', k < 0 ? 0.9 * k : -0.2 * k); quick('chest', 0, 0.35 * k, 0); quick('spine', 0.18 * k); }
+        else if (act === 'use') { const k = Math.min(1, Math.sin(u * Math.PI) * 1.6); quick('upperarmR', -1.0 * k, 0, 0.15 * k); quick('forearmR', -1.75 * k); quick('head', -0.28 * k); quick('chest', -0.1 * k); }
+        else if (act === 'pray') { const k = Math.min(1, Math.sin(u * Math.PI) * 2); quick('upperarmL', -0.85 * k, -0.7 * k, 0.1 * k); quick('upperarmR', -0.85 * k, 0.7 * k, -0.1 * k); quick('forearmL', -1.35 * k, 0, 0.35 * k); quick('forearmR', -1.35 * k, 0, -0.35 * k); quick('head', 0.35 * k); quick('spine', 0.12 * k); }
+        else if (act === 'land') { const k = Math.sin(Math.sqrt(u) * Math.PI); dip = 0.16 * k; quick('thighL', -0.75 * k); quick('thighR', -0.6 * k); quick('shinL', 1.15 * k); quick('shinR', 1.0 * k); quick('footL', -0.4 * k); quick('footR', -0.4 * k); quick('spine', 0.35 * k); quick('upperarmL', -0.2 * k, 0, 0.35 * k); quick('upperarmR', -0.2 * k, 0, -0.35 * k); }
         else if (act === 'point') { const k = Math.min(1, Math.sin(u * Math.PI) * 1.8); quick('upperarmR', -1.4 * k); quick('chest', 0, 0.15 * k, 0); }
       }
 
@@ -208,7 +257,7 @@ export async function loadCharacter(kind) {
         b.bone.quaternion.copy(b.rest).multiply(b.inv).multiply(q).multiply(b.world);
       }
       for (let i = 0; i < 3; i++) bodyCur[i] += (bodyTgt[i] - bodyCur[i]) * ease(quickPose ? 14 : 7);
-      tilt.position.set(0, bodyCur[0] + bob, bodyCur[1]);
+      tilt.position.set(0, bodyCur[0] + bob - dip, bodyCur[1]);
       tilt.rotation.x = bodyCur[2];
     },
   };

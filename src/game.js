@@ -153,8 +153,10 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     drops.push(d);
     return d;
   }
-  function removeDrop(d, remote = false) {
-    scene.remove(d.mesh); const i = drops.indexOf(d); if (i >= 0) drops.splice(i, 1);
+  // from : qui l'a ramassé en ligne (l'objet file vers sa main, ou vers la nôtre)
+  function removeDrop(d, remote = false, from = null) {
+    const r = from && remotes?.get(from);
+    if (!world.motion || (remote && !r?.shown)) scene.remove(d.mesh); else world.motion.take(d.mesh, r ? (o) => o.copy(r.pos).setY(r.pos.y + 1.1) : undefined); const i = drops.indexOf(d); if (i >= 0) drops.splice(i, 1);
     if (net && !remote && d.nid) net.event('take', { nid: d.nid });
   }
   const meatDrops = () => drops.filter((d) => portionsOf(d.it) > 0);
@@ -241,7 +243,9 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     if (!it) return;
     const dir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     const at = player.pos.clone().addScaledVector(dir, 0.6);
-    addDrop(it, { x: at.x, y: player.pos.y + 0.02, z: at.z });
+    const d = addDrop(it, { x: at.x, y: player.pos.y + 0.02, z: at.z });
+    world.motion?.toss(d.mesh, camera.position.clone().addScaledVector(dir, 0.35).add(new THREE.Vector3(0, -0.3, 0)));
+    player.hands?.act('throw');
     g.inv[g.sel] = null; changed();
     if (portionsOf(it)) sound.squelch(at, 0.4);
   }
@@ -250,6 +254,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     const it = g.inv[g.sel];
     if (!it) return;
     const use = DEF(it).use;
+    if (use) player.hands?.act(['trap', 'lantern', 'musicbox'].includes(use) ? 'throw' : 'use');
     const consume = () => { g.inv[g.sel] = null; changed(); };
     if (use === 'battery') { g.battery = 1; sound.click(); consume(); toast('Piles changées : la lampe torche éclaire à nouveau.'); }
     else if (use === 'adrenaline') { g.effects.adrenaline = R.EFFECTS.adrenaline.time; sound.groan(null, 0.3, 0.8); ui.flash('rgba(255,240,200,0.35)'); consume(); toast("L'adrénaline vous brûle les veines."); }
@@ -370,7 +375,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     for (const p of pallets.list) {
       if (p.state !== 'down' || Math.abs(player.pos.y - p.floor) > 1.2 || Math.hypot(player.pos.x - p.pos.x, player.pos.z - p.pos.z) > R.PALLET.reach) continue;
       consider({ type: 'act', key: 'pb' + pallets.list.indexOf(p), a: { pos: p.pos, hold: R.PALLET.cultBreak, label: 'Arracher les planches du volet (bruyant)', tick: (h) => plankNoise(p, h), done: () => {
-        pallets.destroy(p); sound.slam(p.pos, 0.9); net?.event('palletBreak', { i: pallets.list.indexOf(p) }); hunter?.hear(p.pos.clone(), R.PALLET.cultNoise, 'volet'); toast('Le volet cède : la voie est libre.', 2);
+        pallets.destroy(p); sound.slam(p.pos, 0.9, 6); net?.event('palletBreak', { i: pallets.list.indexOf(p) }); hunter?.hear(p.pos.clone(), R.PALLET.cultNoise, 'volet'); toast('Le volet cède : la voie est libre.', 2);
       } } }, 0.45);
     }
     // piège à loup refermé : le réarmer
@@ -464,6 +469,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     if (!n) return;
     g.stats.trips++;
     changed();
+    { const p = new THREE.Vector3(at.x, at.y + 0.55, at.z); world.motion?.burst(p, 'meat', 30, { spread: 0.25, floor: at.y }); world.motion?.shake(at, 0.7); }
     sound.squelch(at, 0.9);
     setTimeout(() => sound.groan(tub, 0.8, 1.8), 350);
     g.stats.portionsFed += n;
@@ -997,6 +1003,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
 
   // ------------------------------------------------------------------ interface publique
   let hold = 0, current = null, holdDone = false;
+  // geste des mains pendant que [E] est maintenu
+  const workOf = (c) => (!c ? null : c.type === 'tub' ? 'feed' : c.type === 'revive' ? 'heal' : c.type === 'free' ? 'pick' : c.type === 'act' ? (/^pb/.test(c.key) ? 'pry' : /^tr/.test(c.key) ? 'pick' : 'rummage') : 'rummage');
   const same = (a, b) => a && b && a.type === b.type && a.d === b.d && a.s === b.s && a.key === b.key;
   const needsHold = (t) => (t.type === 'search' ? R.SEARCH_TIME : t.type === 'tub' ? R.FEED_TIME : t.type === 'act' ? t.a.hold : t.type === 'revive' ? R.EXO.revive : t.type === 'free' ? R.EXO.freeTime : 0);
 
@@ -1007,13 +1015,14 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
   function spawnProp(kind, at, remote = false) {
     props.add(P3(at).join());
     const m = baseMesh(kind).clone(true); m.position.set(at.x, at.y, at.z); scene.add(m);
+    world.motion?.toss(m, new THREE.Vector3(at.x, at.y + 0.9, at.z), 0.36);
     const pos = new THREE.Vector3(at.x, at.y, at.z);
     if (kind === 'trap') (world.traps ||= []).push({ pos, mesh: m, armed: true, armT: R.FRIENDLY_FIRE.arm, cult: true });
     else if (kind === 'lantern') world.addLight({ x: at.x, y: at.y + 0.45, z: at.z }, R.LANTERN);
     else if (kind === 'musicbox') sound.musicbox({ x: at.x, y: at.y + 0.2, z: at.z }, R.EFFECTS.musicbox);
     if (net && !remote) net.event('prop', { kind, pos: P3(pos) });
   }
-  function armTrap(tr) { tr.armed = true; tr.cult = true; tr.armT = R.FRIENDLY_FIRE.arm; if (tr.mesh) tr.mesh.rotation.x = 0; sound.creak(tr.pos, 0.6); sound.click(); }
+  function armTrap(tr) { tr.armed = true; tr.cult = true; tr.armT = R.FRIENDLY_FIRE.arm; if (tr.mesh) tr.mesh.rotation.x = 0; world.motion?.hop(tr.mesh, 0.08); sound.creak(tr.pos, 0.6); sound.click(); }
   function plankNoise(p, h) { if (h - (p.crack || 0) > 0.55 || h < (p.crack || 0)) { p.crack = h; sound.creak(p.pos, 0.9); sound.stomp?.(p.pos, 0.5); p.panel.rotation.z = (Math.random() - 0.5) * 0.04; hunter?.hear(p.pos.clone(), R.PALLET.cultNoise * 0.6, 'volet'); } }
 
   // passage secret : on rampe dans l'âtre, noir complet dans le conduit, on ressort par l'autre cheminée
@@ -1162,8 +1171,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
         const snd = e.r ? null : sound;   // e.r : rattrapage après une coupure (sans bruit ni message)
         const me = remotes.get(e.from)?.role === 'exo';   // certaines actions ne viennent que de l'exorciste
         switch (e.k) {
-          case 'take': { const d = byNid(e.nid); if (d) removeDrop(d, true); break; }
-          case 'drop': if (!byNid(e.nid) && R.ITEMS[e.it?.id]) addDrop(e.it, { x: e.pos[0], y: e.pos[1], z: e.pos[2] }, e.spot >= 0 ? world.meatSpots[e.spot] : null, e.nid); break;
+          case 'take': { const d = byNid(e.nid); if (d) removeDrop(d, true, e.r ? null : e.from); break; }
+          case 'drop': if (!byNid(e.nid) && R.ITEMS[e.it?.id]) { const d = addDrop(e.it, { x: e.pos[0], y: e.pos[1], z: e.pos[2] }, e.spot >= 0 ? world.meatSpots[e.spot] : null, e.nid); if (!e.r && !(e.spot >= 0)) world.motion?.toss(d.mesh, d.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0))); } break;
           case 'box': {
             const s2 = world.searchables[e.i], c = s2 && containers.get(s2);
             if (c && Array.isArray(e.items)) { if (openBox === c) { openBox = null; closeUI(); if (!e.r) toast('Un frère a fouillé ce meuble en même temps que vous.', 2.5); } c.items.splice(0, c.items.length, ...e.items); c.opened = true; }
@@ -1171,7 +1180,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
           }
           case 'act': doneActs.add(e.i); acts.remoteDone(e.i); break;
           case 'prop': if (R.ITEMS[e.kind] && !(e.r && (e.kind === 'musicbox' || props.has(e.pos.join())))) spawnProp(e.kind, { x: e.pos[0], y: e.pos[1], z: e.pos[2] }, true); break;
-          case 'trapGone': { const p = V3(e.pos); for (const tr of world.traps || []) if (tr.armed && tr.pos.distanceTo(p) < 0.2) { tr.armed = false; if (tr.mesh) tr.mesh.rotation.x = 0.3; if (me && !e.r) toast("L'exorciste hurle : il est pris dans un piège à loup !", 3); } break; }
+          case 'trapGone': { const p = V3(e.pos); for (const tr of world.traps || []) if (tr.armed && tr.pos.distanceTo(p) < 0.2) { tr.armed = false; if (tr.mesh) { tr.mesh.rotation.x = 0.3; world.motion?.hop(tr.mesh); world.motion?.burst(tr.pos.clone().setY(tr.pos.y + 0.25), 'meat', 22, { floor: tr.pos.y }); } if (me && !e.r) toast("L'exorciste hurle : il est pris dans un piège à loup !", 3); } break; }
           case 'trapArm': { const p = V3(e.pos); for (const tr of world.traps || []) if (!tr.armed && tr.pos.distanceTo(p) < 0.2) armTrap(tr); break; }
           case 'chimney': for (const i of [e.a, e.b]) { const c = chimneys.list[i]; if (c) { c.cool = Math.max(c.cool, 3); snd?.rummage(c.pos); } } break;
           case 'smoke': smokeAt(V3(e.pos)); break;
@@ -1179,11 +1188,11 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
           case 'pallet': {
             const pl = pallets.list[e.i]; if (!pl || pl.state !== 'up') break;
             const hit = !g.caged && !g.carried && !g.spectating && player.mode === 'normal' && pallets.under(pl, player.pos);
-            pallets.dropRemote(pl); snd?.slam(pl.pos, 1);
+            pallets.dropRemote(pl); snd?.slam(pl.pos, 1, 6);
             if (hit) { pallets.pushOut(pl, player); if (R.FRIENDLY_FIRE.on) { g.frozenT = R.FRIENDLY_FIRE.palletStun; speed(); ui.flash('rgba(160,0,0,0.4)'); toast(`Le volet d'un frère vous tombe dessus : sonné ${R.FRIENDLY_FIRE.palletStun} s.`, 3); } }
             break;
           }
-          case 'palletBreak': { const pl = pallets.list[e.i]; if (pl) { pallets.destroy(pl); snd?.slam(pl.pos, 0.9); if (me && !e.r && pl.pos.distanceTo(player.pos) < 25) toast("L'exorciste fracasse un volet.", 2); } break; }
+          case 'palletBreak': { const pl = pallets.list[e.i]; if (pl) { pallets.destroy(pl); snd?.slam(pl.pos, 0.9, 6); if (me && !e.r && pl.pos.distanceTo(player.pos) < 25) toast("L'exorciste fracasse un volet.", 2); } break; }
           case 'mouths': mouths.setOpen(e.open); if (!e.r) toast(`Les bouches d'ombre changent. Ouvertes : ${mouths.open.map((m) => m.name).join(', ')}.`, 4); break;
           case 'salt': {
             if (!me) break;
@@ -1250,6 +1259,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     update(dt, t, input) {
       if (toastTimer > 0 && (toastTimer -= dt) <= 0) hud.toast.classList.remove('on');
       drawXray(t);
+      if (player.hands) player.hands.work = g.ended || g.spectating || g.down || g.carried ? null : g.ui === 'qte' ? 'pick' : hold > 0 && !g.ui ? workOf(current) : null;
       if (g.ended) return;
       if (net && !net.started && !g.netResult) {   // tout le monde charge la carte
         g.time = net.timeLeft(); say(hud.prompt, net.match?.startAt ? '' : 'En attente des autres joueurs…');
@@ -1283,7 +1293,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       let near = null, nd = R.MEAT.flies;
       for (const d of drops) if (portionsOf(d.it)) { const dd = d.pos.distanceTo(player.pos); if (dd < nd) { nd = dd; near = d; } }
       sound.flies(near ? near.pos : null, near ? 1 - nd / R.MEAT.flies : 0);
-      held.rotation.z = Math.sin(t * 2) * 0.05;
+      { const b = heldId === 'meatBig' ? -0.38 : -0.27; if (player.hands) player.hands.sway(held, { x: 0.24, y: b, z: -0.5 }, player, dt, t); }
+      world.motion?.pulse(drops, dt);
       acts.update(dt, t);
       updateSmoke(dt);
       updateSense(dt);
@@ -1321,6 +1332,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
         if (Math.hypot(player.pos.x - tr.pos.x, player.pos.z - tr.pos.z) > 0.5 || Math.abs(player.pos.y - tr.pos.y) > 0.6) continue;
         const F = R.FRIENDLY_FIRE;
         tr.armed = false; if (tr.mesh) tr.mesh.rotation.x = 0.3;
+        world.motion?.hop(tr.mesh); world.motion?.burst(tr.pos.clone().setY(tr.pos.y + 0.25), 'meat', 22, { floor: tr.pos.y });
         net?.event('trapGone', { pos: P3(tr.pos) });
         g.trapped = F.hold; speed(); g.stats.friendly = (g.stats.friendly || 0) + 1;
         sound.slam(tr.pos, 0.9); sound.screech(null, 0.8); ui.flash('rgba(160,0,0,0.7)'); g.glitch = 1;
@@ -1401,7 +1413,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       if (code === 'KeyE' && current?.type === 'window') {
         const w = current.w;
         if (!w.broken) {
-          w.broken = true; w.box.off = true; world.breakGlass?.(w);
+          w.broken = true; w.box.off = true; world.breakGlass?.(w); player.hands?.act('smash');
           net?.event('window', { i: world.windows.indexOf(w) });
           sound.shatter(w.pos.clone().setY(w.y + 1.5), 1); ui.flash('rgba(200,220,255,0.15)');
           hunter?.hear(w.pos.clone(), R.WINDOW.noise, 'vitre'); g.stats.windows = (g.stats.windows || 0) + 1;
@@ -1424,14 +1436,15 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
         let r = pallets.drop(current.p, player, net ? null : hunter);
         if (r && net) { net.event('pallet', { i: pallets.list.indexOf(current.p) }); if (under) r = 'stun'; }
         if (r) {
-          sound.slam(current.p.pos, 1); g.stats.pallets = (g.stats.pallets || 0) + 1;
+          player.hands?.act('pull');
+          sound.slam(current.p.pos, 1, 6); g.stats.pallets = (g.stats.pallets || 0) + 1;
           hunter?.hear(current.p.pos.clone(), 18, 'volet');
           toast(r === 'stun' ? `Le volet s'abat sur l'exorciste : il est sonné ${R.PALLET.stun} s !` : 'Le volet tombe et bloque la porte.', 2.5);
         }
         current = null; holdDone = true; return true;
       }
       if (code === 'KeyE' && current?.type === 'drop') {
-        if (give(current.d.it)) { if (portionsOf(current.d.it)) sound.squelch(current.d.pos, 0.5); else sound.click(); removeDrop(current.d); current = null; }
+        if (give(current.d.it)) { if (portionsOf(current.d.it)) { sound.squelch(current.d.pos, 0.5); world.motion?.burst(current.d.pos, 'meat', 10, { spread: 0.08, floor: current.d.pos.y - 0.1 }); } else sound.click(); player.hands?.act('grab'); removeDrop(current.d); current = null; }
         else toast('Inventaire plein : lâchez quelque chose (G).');
         return true;
       }

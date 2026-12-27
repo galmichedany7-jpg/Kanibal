@@ -43,6 +43,7 @@ Garder le lanceur : c'est lui qui ouvre le jeu et le met à jour. S'il affiche *
 |---|---|
 | « Connexion impossible » ou connexion longue | attendre une minute, puis réessayer |
 | Personne ne m'entend | autoriser le micro (Windows : *Paramètres → Confidentialité → Microphone*), vérifier dans *Paramètres → Micro* que la jauge bouge, et la touche **V** qui coupe le micro |
+| J'entends ma propre voix chez un autre | c'est le son de ses haut-parleurs qui repasse dans son micro : il doit laisser *Paramètres → Micro → Vous entendez les autres sur* à **Haut-parleurs (anti-écho)**, ou mettre un casque |
 | Deux joueurs ne s'entendent pas entre eux | leurs connexions bloquent la voix directe : utiliser Discord en attendant, et le signaler |
 | Coupure en pleine partie | le jeu se reconnecte seul : la place est gardée 30 secondes |
 | Le jeu ne démarre plus | dans le lanceur, cliquer sur **Réparer** |
@@ -88,7 +89,7 @@ La voix passe directement d'un joueur à l'autre : les adresses IP sont donc vis
 
 **Poursuite (v0.6)** : l'exorciste court un peu plus vite que la secte, qui a une jauge d'endurance (9 s de course). Mis à terre, on est porté sur son épaule vers la cage la plus proche : appuyer sur la flèche affichée pour se débattre. Réussir sonne l'exorciste et donne 12 s de grâce. Il y a 30 à 35 cages, dans les bâtiments et dehors. Détails dans [EQUILIBRAGE.md](EQUILIBRAGE.md).
 
-**Épreuves** : chacun des 13 lieux extérieurs a son petit casse-tête (déduction, cadenas à symboles, tuyaux, paires, cordes à suivre, grumes à faire glisser, goupilles, intrus, miroir, taquin, mémoire, vitrail), plus le Simon des pierres et le parcours de l'étang. **Rater une épreuve révèle le joueur à l'exorciste.** Tableau complet dans le GDD (section 7) ; l'étude d'équilibrage face à Dead by Daylight est dans [EQUILIBRAGE.md](EQUILIBRAGE.md).
+**Épreuves** : chacun des 13 lieux extérieurs a son petit casse-tête (déduction, cadenas à symboles, tuyaux, paires, cordes à suivre, grumes à faire glisser, bonneteau, intrus, miroir, taquin, mémoire, vitrail), plus le Simon des pierres et le parcours de l'étang. **Rater une épreuve révèle le joueur à l'exorciste.** Tableau complet dans le GDD (section 7) ; l'étude d'équilibrage face à Dead by Daylight est dans [EQUILIBRAGE.md](EQUILIBRAGE.md).
 
 **Graine** : chaque partie tire une graine (affichée au menu et avec F3). Même graine = même domaine. Pour rejouer un domaine précis : `http://localhost:5173/?seed=1234`.
 
@@ -166,7 +167,7 @@ Les textures des murs, sols, toits et du sol extérieur sont des images Krea ren
 
 **Tous les réglages** (durée, viande, butin, objets, sacrifice, paliers, pile…) sont dans `src/rules.js`.
 
-**Mode dieu (F2)** : temps (−1 min, −5 min, fin dans 10 s, figer), rituel (+1, +5, palier suivant, victoire, défaite), viande (remplir l'inventaire, en faire apparaître, viande infinie, à travers les murs), donner n'importe quel objet, pile infinie, rendre les parties sacrifiées, chaque frayeur à la demande, remettre les mini-jeux, recharger « sentir » ; **exorciste IA** : le faire venir, près de moi, l'éloigner, me capturer, coup à la jambe / à l'œil, sortir de la cage, invisible pour l'IA ; **mode exorciste** : mettre la secte à terre, l'amener, recharger mes pouvoirs.
+**Mode dieu (F2)** : animations (corbeaux, rat, lampes, éclats, gestes, vitre brisée à 25 m), temps (−1 min, −5 min, fin dans 10 s, figer), rituel (+1, +5, palier suivant, victoire, défaite), viande (remplir l'inventaire, en faire apparaître, viande infinie, à travers les murs), donner n'importe quel objet, pile infinie, rendre les parties sacrifiées, chaque frayeur à la demande, remettre les mini-jeux, recharger « sentir » ; **exorciste IA** : le faire venir, près de moi, l'éloigner, me capturer, coup à la jambe / à l'œil, sortir de la cage, invisible pour l'IA ; **mode exorciste** : mettre la secte à terre, l'amener, recharger mes pouvoirs.
 
 ## Personnages jouables
 
@@ -207,5 +208,7 @@ Nouveau personnage à partir d'un modèle Krea (personnage debout, bras légère
 | `render.yaml`, `PLAYTEST_SERVER` dans `src/rules.js` | le serveur des playtests |
 | `outils/heberger.mjs` | héberger un test multijoueur depuis ce PC |
 | `src/settings.js` | réglages du joueur (enregistrés) |
+| `src/motion.js` | tout ce qui bouge : vent, lampes, pendus, éclats, objets lancés et ramassés, corbeaux, rats, feuilles |
+| `src/hands.js` | nos mains et l'objet tenu ; les gestes partent aussi aux autres joueurs |
 | `src/godmode.js` | panneau du mode dieu (F2) |
 | `electron/main.cjs` | fenêtre de l'application |
