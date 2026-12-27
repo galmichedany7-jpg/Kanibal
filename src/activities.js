@@ -1,5 +1,5 @@
 // Mini-jeux des lieux extérieurs (chaque lieu rapporte de la viande) :
-//  étang : parcours de sauts jusqu'au radeau (tomber = retour au ponton) · cimetière : creuser les tombes fraîches
+//  étang : parcours de sauts jusqu'au radeau (tomber = on patauge jusqu'à la rive) · cimetière : creuser les tombes fraîches
 //  pendus : couper les cordes · charnier : plonger les mains au bon moment · voiture : forcer le coffre
 //  cercle de pierres : retenir l'ordre des pierres qui chantent · mirador : grimper, longue-vue.
 // Les positions viennent de world.activities (world.js) ; les réglages de rules.js → MINIGAMES.
@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { html, say } from './hudkit.js';
 import * as R from './rules.js';
 import { createPuzzle } from './puzzles.js';
+import { createWater } from './water.js';
+import { createLockGame } from './lockgame.js';
 
 export function createActivities({ world, scene, player, sound, rng, spawnDrops, openLoot, toast, flash, effects, game, noise = () => {}, reveal = (pos, what) => noise(pos, 999, what) }) {
   const MG = R.MINIGAMES;
@@ -91,7 +93,7 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
     if (cfg.type === 'mash' || cfg.type === 'alt') qte.time = cfg.time;
     if (cfg.type === 'seq') { qte.seq = Array.from({ length: cfg.len }, () => Math.floor(random() * 4)); qte.show = cfg.show; }
     if (cfg.type === 'balance') { qte.zone = 0.5; qte.cursor = 0.5 + (random() < 0.5 ? -0.05 : 0.05); }
-    if (cfg.type === 'puzzle') qte.pz = createPuzzle(cfg.puzzle, random);
+    if (cfg.type === 'puzzle') qte.pz = cfg.lock ? createLockGame({ ...cfg, held, rnd: Math.random }) : createPuzzle(cfg.puzzle, random);
     box.hidden = false; box.className = cfg.type;
     $q('h3').textContent = qte.pz ? qte.pz.title : cfg.title;
     game.ui = 'qte';
@@ -102,12 +104,13 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
     if (type === 'pit') startGame(a, { type: 'puzzle', puzzle: 'skulls', onOk: () => { sound.squelch(a.pos, 1); spawnDrops(a.pos, a.loot); toast('Vous arrachez de la viande au charnier.'); }, failText: 'Vos mains glissent dans la pourriture.', failWhat: 'le charnier' });
     else startGame(a, { type: 'puzzle', puzzle: 'mastermind', onOk: () => { sound.slam(a.pos, 0.7); openLoot('Le coffre de la voiture', a.loot, a); }, failText: 'Le coffre résiste et claque.', failWhat: 'le coffre de la voiture' });
   }
-  // QTE de timing générique (serrure de la cage…) : cfg { title, hits, speed, zone, onMiss, onDone(ok) }
-  function startTiming(cfg) {
-    startGame({ pos: player.pos.clone() }, { ...cfg, type: 'timing', lock: true });
+  // la serrure de la cage : cfg { title, stages, zone, strain, onMiss, onStage, onTurn, onDone(ok) }
+  function startLock(cfg) {
+    startGame({ pos: player.pos.clone() }, { ...cfg, type: 'puzzle', lock: true });
   }
   function endQte(ok, failed = false) {
     const { a, cfg } = qte;
+    qte.pz?.dispose?.();
     qte = null; box.hidden = true; game.ui = null;
     if (cfg.lock) { cfg.onDone?.(ok); return; }
     if (failed) {
@@ -219,9 +222,10 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
 
   // ---------------------------------------------------------------- étang : pieux qui s'enfoncent (mousse sombre) ou qui cassent (bois pâle)
   const water = acts.filter((a) => a.kind === 'water');
+  const pondWater = createWater({ world, scene, player, sound });
   const wood = world.materials?.oldWood;
   for (const w of water) {
-    w.reached = false;
+    w.reached = false; w.landed = false;
     for (const p of w.dyn || []) {
       const mat = wood ? wood.clone() : new THREE.MeshStandardMaterial();
       mat.color = new THREE.Color(p.type === 'sink' ? 0x3a4a2a : 0xb8a888);
@@ -232,7 +236,7 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
       Object.assign(p, { m, top: p.h, on: 0, gone: 0 });
     }
   }
-  const onPile = (p) => player.grounded && Math.abs(player.pos.x - p.x) < p.r * 0.8 + 0.05 && Math.abs(player.pos.z - p.z) < p.r * 0.8 + 0.05 && Math.abs(player.pos.y - p.top) < 0.08;
+  const onPile = (p) => player.grounded && Math.abs(player.pos.x - p.x) < p.r + 0.28 && Math.abs(player.pos.z - p.z) < p.r + 0.28 && Math.abs(player.pos.y - p.top) < 0.08;
   function updatePiles(dt) {
     for (const w of water) for (const p of w.dyn || []) {
       if (p.gone > 0) {   // pieu cassé : il repousse plus tard
@@ -242,13 +246,13 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
       const on = onPile(p);
       p.on = on ? p.on + dt : 0;
       if (p.type === 'sink') {
-        if (on && p.on > 0.3) { p.top = Math.max(-0.4, p.top - dt * 0.55); if (Math.random() < dt * 4) sound.squelch({ x: p.x, y: p.top, z: p.z }, 0.15); }
+        if (on && p.on > 0.5) { p.top = Math.max(-0.4, p.top - dt * 0.4); if (Math.random() < dt * 4) sound.squelch({ x: p.x, y: p.top, z: p.z }, 0.15); }
         else if (!on) p.top = Math.min(p.h, p.top + dt * 0.3);
         p.box.max.y = p.top; p.m.position.y = (p.h + 0.3) / 2 - 0.3 - (p.h - p.top);
-      } else if (on && p.on > 0.45) {
+      } else if (on && p.on > 0.9) {
         sound.creak({ x: p.x, y: p.top, z: p.z }, 0.9); sound.splash({ x: p.x, y: 0, z: p.z });
         p.gone = 6; p.box.max.y = -5; p.m.visible = false;
-      } else if (on && p.on > 0.2 && p.on - dt <= 0.2) sound.creak({ x: p.x, y: p.top, z: p.z }, 0.5);
+      } else if (on && p.on > 0.3 && p.on - dt <= 0.3) sound.creak({ x: p.x, y: p.top, z: p.z }, 0.5);
     }
   }
 
@@ -269,6 +273,9 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
       if (a.kind === 'climb') {
         out.push({ a, pos: a.pos, hold: 0, label: "Grimper à l'échelle", done: () => startGame(a, { type: 'puzzle', puzzle: 'ladder', repeat: true, onOk: () => { a.beaconOff = true; player.teleport(a.top, player.yaw); sound.creak(a.pos, 0.6); }, failText: "Un barreau casse : vous retombez dans un fracas de bois.", failWhat: "l'échelle" }) });
       }
+      if (a.kind === 'water' && a.reached && player.sink > 0.2 && Math.hypot(player.pos.x - a.checkpoint.x, player.pos.z - a.checkpoint.z) < 2) out.push({ a, pos: a.checkpoint, hold: 0, reach: 3, label: 'Se hisser sur le rocher plat', done: () => {
+        player.startMove({ to: a.checkpoint.clone().setY(a.checkpoint.y + 0.01), dur: 1, kind: 'climb', eye: 1.15 }); sound.splash(player.pos, 0.5);
+      } });
       if (a.kind === 'spyglass') out.push({ a, pos: a.pos, hold: 0, label: spyCool > 0 ? `Longue-vue (encore ${Math.ceil(spyCool)} s)` : 'Regarder à la longue-vue', done: () => {
         if (spyCool > 0) return;
         spyCool = MG.spyglass.cooldown; effects.eye = Math.max(effects.eye, MG.spyglass.time);
@@ -287,7 +294,7 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
     targets,
     get qte() { return !!qte; },
     get qteState() { return qte; },   // pour les tests (console)
-    startTiming,
+    startLock,
     failNow() { if (qte && !qte.cfg.lock) fail(); },
     winNow() { if (qte && !qte.cfg.lock) endQte(true); },
     nearestTrial,
@@ -339,7 +346,7 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
       if (qte) {
         const c = qte.cfg;
         qte.t += dt;
-        if (qte.pz) qte.pz.update(dt);
+        if (qte.pz) { if (qte.pz.update(dt) === 'ok') { endQte(true); return; } }
         else if (qte.type === 'timing') {
           // v0.9 : aller-retour à vitesse constante (c.speed largeurs / s), sans saut quand on réussit un coup
           qte.phase = (qte.phase || 0) + dt * c.speed * (1 + qte.hits * (c.speedUp ?? 0));
@@ -380,18 +387,22 @@ export function createActivities({ world, scene, player, sound, rng, spawnDrops,
         f.v += 12 * dt; f.m.position.y -= f.v * dt;
         if (f.m.position.y <= -0.35) { f.m.position.y = -0.35; f.m.rotation.x = -1.45; falling.splice(i, 1); }
       }
-      // l'eau noire : on y tombe, on revient au ponton
+      // l'étang noir : pieux, rocher plat, radeau ; dans l'eau on patauge (water.js)
       updatePiles(dt);
-      if (player.mode === 'normal' && player.grounded) {
-        for (const w of water) {
-          if (w.checkpoint && !w.reached && Math.hypot(player.pos.x - w.checkpoint.x, player.pos.z - w.checkpoint.z) < 0.5 && Math.abs(player.pos.y - w.checkpoint.y) < 0.1) {
-            w.reached = true; toast('Le rocher plat : si vous tombez, vous reprendrez ici.'); sound.chime();
-          }
-          if (player.pos.y > 0.12 || Math.hypot(player.pos.x - w.pos.x, player.pos.z - w.pos.z) > w.r) continue;
-          sound.splash(player.pos);
-          flash('rgba(0,0,0,0.95)');
-          player.teleport(w.reached ? w.checkpoint.clone().setY(w.checkpoint.y + 0.02) : w.respawn, player.yaw);
-          toast("L'eau noire vous recrache sur le ponton. Le plongeon a résonné jusqu'au manoir.");
+      const fell = pondWater.update(dt, t);
+      for (const w of water) {
+        const near = (p, r) => player.grounded && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < r && Math.abs(player.pos.y - p.y) < 0.15;
+        if (w.checkpoint && !w.reached && near(w.checkpoint, 0.9)) {
+          w.reached = true; toast('Le rocher plat : si vous tombez, vous pourrez y remonter depuis l’eau.'); sound.chime();
+        }
+        if (!w.landed && near(w.raft, 1.3)) {
+          w.landed = true; w.beaconOff = true; sound.chime();
+          toast('Le radeau du noyé : fouillez la caisse. Pour repartir, sautez à l’eau et marchez jusqu’à la rive.', 6);
+        }
+        if (fell && fell.x === w.pos.x && fell.z === w.pos.z) {
+          flash('rgba(4,16,18,0.85)');
+          if (w.landed) continue;   // une fois le radeau atteint, l'eau ne trahit plus
+          toast(w.reached ? 'À l’eau ! Regagnez la rive à pied, ou remontez sur le rocher plat. Le plongeon a résonné jusqu’au manoir.' : 'À l’eau ! Regagnez la rive à pied. Le plongeon a résonné jusqu’au manoir.', 4);
           reveal(player.pos.clone(), "l'étang");
           setTimeout(() => sound.groan(w.pos, 0.5, 1.5), 400);
         }

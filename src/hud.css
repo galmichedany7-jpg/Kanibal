@@ -96,6 +96,7 @@ body.paused #tier, body.paused #toast { visibility: hidden; }
 }
 .slot.over { background: rgba(196, 36, 15, 0.55); } .slot.lifted { opacity: 0.35; }
 #inv .label { position: absolute; right: 0; bottom: calc(100% + 0.7em); white-space: nowrap; text-shadow: 0 0 0.4em #000, 0 1px 2px #000; font-size: 1.08em; } #inv .label kbd { margin-left: 0.6em; }
+#inv .label small { display: block; font-size: 0.86em; font-weight: 500; opacity: 0.85; white-space: normal; width: 24em; margin-top: 0.25em; text-align: right; }
 #inv.open { pointer-events: auto; right: auto; left: 50%; bottom: 9%; transform: translateX(-50%); --s: 4.9em; } #inv.open .label { display: none; }
 #battery { right: 2.2em; bottom: 8.3em; display: flex; align-items: center; gap: 0.6em; text-shadow: 0 0 0.4em #000; transition: opacity 0.2s; } #battery .ic { width: 1.35em; }
 #battery span { width: 4.6em; height: 0.36em; background: rgba(0, 0, 0, 0.6); box-shadow: 0 0 0 1px var(--edge); } #battery span i { display: block; height: 100%; background: #f3eee3; }
@@ -144,6 +145,11 @@ body.exo #inv, body.exo #sense, body.exo #body, body.exo #fx, body.exo #battery 
 #panel .grid { display: grid; grid-template-columns: repeat(3, var(--s)); gap: 0.45em; }
 #panel .slot > span, #inv.open .slot > span { display: block; position: absolute; left: 0; right: 0; top: 100%; font-size: 0.86em; line-height: 1; text-align: center; pointer-events: none; } #panel .grid { row-gap: 2em; margin-bottom: 1.2em; } #inv.open { gap: 0.8em; } #inv.open .slot > span { top: calc(100% + 0.3em); }
 #panel .slot:hover, #inv.open .slot:hover { box-shadow: inset 0 0 0 2px #f3eee3; } #panel .slot.full, #inv.open .slot.full { cursor: grab; }
+#panel .desc { min-height: 2.5em; width: 100%; max-width: 28em; font-weight: 500; line-height: 1.25; } #panel .desc b { color: #ffcf9a; }
+#bag { width: min(34em, 92vw); align-items: stretch; } #bag .bagrow { display: grid; grid-template-columns: 10em 1fr; gap: 1.4em; align-items: center; min-height: 10em; }
+#bag .pic { width: 10em; height: 10em; background: radial-gradient(circle, rgba(140, 30, 16, 0.35), rgba(8, 6, 6, 0.4) 70%); display: grid; place-items: center; } #bag .pic img { width: 88%; height: 88%; object-fit: contain; image-rendering: pixelated; }
+#bag .txt b { font-size: 1.5em; line-height: 1.05; } #bag .txt p { margin: 0.5em 0 0.9em; font-weight: 500; font-size: 1.08em; line-height: 1.3; }
+#bag .acts { display: flex; gap: 0.6em; } #bag .acts button { font: inherit; font-weight: 700; color: inherit; padding: 0.5em 1.2em; background: rgba(196, 36, 15, 0.3); border: 0; border-left: 4px solid #e2331f; cursor: pointer; } #bag .acts button:hover, #bag .acts button:focus-visible { background: #a81d0b; outline: 0; }
 #drag-ghost { position: fixed; z-index: 60; width: 90px; height: 90px; transform: translate(-50%, -50%); pointer-events: none; } #drag-ghost[hidden] { display: none; } #drag-ghost img { width: 100%; height: 100%; object-fit: contain; } #drag-ghost span, #drag-ghost b, #drag-ghost em { display: none; }
 #sacrifice button { width: 27em; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1em; text-align: left; padding: 0.8em 1.1em; font: inherit; color: inherit; background: rgba(196, 36, 15, 0.2); border: 0; border-left: 4px solid #e2331f; cursor: pointer; } #sacrifice button:hover, #sacrifice button:focus-visible { background: #a81d0b; outline: 0; }
 #sacrifice button b { display: block; font-size: 1.25em; font-weight: 700; } #sacrifice button small { font-size: 0.95em; font-weight: 500; opacity: 0.85; } #sacrifice button em { font: 700 1.7em/1 'Barlow Condensed', sans-serif; } #sacrifice button.cancel { display: block; text-align: center; background: none; border: 0; }

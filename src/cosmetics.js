@@ -329,11 +329,12 @@ const FACE = {
   voile: (k) => k.put(new THREE.CylinderGeometry(0.1, 0.13, 0.27, 14, 1, true, -1.3, 2.6), 0x0c0c0e, [0, -0.04, 0.045], [-0.05, 0, 0], { double: true }).ring(0.105, 0.011, 0x0c0c0e, [0, 0.09, 0.04]).sph(0.02, 0x5a0a14, [0.09, 0.12, 0.09]),
   cameraman: (k) => k.box(0.17, 0.12, 0.15, 0x1a1a1c, [0, 0.02, 0.14]).cyl(0.045, 0.05, 0.08, 0x101012, [-0.025, 0.02, 0.25], [Math.PI / 2, 0, 0], {}, 12).cyl(0.034, 0.034, 0.01, 0x14283a, [-0.025, 0.02, 0.292], [Math.PI / 2, 0, 0], { metal: 0.6 }, 12).box(0.05, 0.035, 0.1, 0x26262a, [0.045, 0.1, 0.13]).sph(0.008, 0xff1a10, [0.06, 0.055, 0.218], [1, 1, 1], { glow: true }).ring(0.125, 0.01, 0x1a1a1c, [0, 0.02, 0.01]).box(0.03, 0.012, 0.004, 0xb8b0a0, [0.045, 0.0, 0.217]),
   gueule: (k) => { k.sph(0.115, 0x3a0f0c, [0, 0.0, 0.035], [0.95, 1.2, 0.85]).sph(0.082, 0x050202, [0, -0.01, 0.085], [0.8, 1.25, 0.6]); around(18, (a, i) => k.cone(0.0095, 0.045 + (i % 3) * 0.012, BONE, [Math.cos(a) * 0.058, -0.01 + Math.sin(a) * 0.092, 0.128], [1.2 - Math.sin(a) * 1.0, 0, Math.cos(a) * 1.2 * Math.sign(Math.sin(a) || 1) + (Math.sin(a) > 0 ? Math.PI : 0)])); },
-  lunettes: (k) => { for (const s of [-1, 1]) k.ring(0.029, 0.004, 0x18181a, [s * 0.037, 0.03, 0.125], [0, 0, 0], { metal: 0.6 }).cyl(0.027, 0.027, 0.004, 0x0a1210, [s * 0.037, 0.03, 0.125], [Math.PI / 2, 0, 0], { metal: 0.8 }, 12).rod([s * 0.066, 0.032, 0.12], [s * 0.095, 0.035, 0.01], 0.003, 0.003, 0x18181a); k.rod([-0.01, 0.034, 0.128], [0.01, 0.034, 0.128], 0.003, 0.003, 0x18181a); },
-  cacheoeil: (k) => k.sph(0.032, 0x101012, [0.037, 0.03, 0.105], [1, 1.05, 0.5]).ring(0.108, 0.005, 0x101012, [0, 0.055, 0.0], [Math.PI / 2, 0.3, 0], undefined, [0.95, 1.08, 1]),
+  // regard de l'exorciste : y ≈ 0,002, surface des yeux z ≈ 0,075 (mesuré sur le modèle)
+  lunettes: (k) => { for (const s of [-1, 1]) k.ring(0.026, 0.0035, 0x18181a, [s * 0.033, 0.002, 0.09], [0, s * 0.12, 0], { metal: 0.6 }).cyl(0.0245, 0.0245, 0.004, 0x0a1210, [s * 0.033, 0.002, 0.09], [Math.PI / 2, 0, -s * 0.12], { metal: 0.8 }, 12).rod([s * 0.058, 0.006, 0.086], [s * 0.094, 0.012, -0.045], 0.003, 0.003, 0x18181a); k.rod([-0.008, 0.007, 0.093], [0.008, 0.007, 0.093], 0.003, 0.003, 0x18181a); },
+  cacheoeil: (k) => k.sph(0.027, 0x101012, [0.033, 0.002, 0.074], [1, 1.05, 0.5]).ring(0.1, 0.005, 0x101012, [0, 0.03, -0.015], [Math.PI / 2, -0.3, 0], undefined, [0.97, 1.1, 1]),
   foulard: (k) => k.put(new THREE.CylinderGeometry(0.09, 0.105, 0.12, 12, 1, true).scale(1, 1, 1.35), 0x3a1418, [0, -0.075, -0.005], [0.04, 0, 0], { double: true }).cone(0.09, 0.14, 0x3a1418, [0, -0.18, 0.06], [Math.PI - 0.15, 0, 0]),
   fer: (k) => { k.put(new THREE.SphereGeometry(0.128, 12, 10, 0, Math.PI, 0.4, 2.2).scale(0.9, 1.15, 1.0), 0x5a5a5e, [0, 0.0, 0.006], [0, 0, 0], { metal: 0.6, double: true }); for (const s of [-1, 1]) k.box(0.042, 0.011, 0.012, 0x050505, [s * 0.04, 0.03, 0.124], [0, s * 0.3, 0]); for (let i = -2; i <= 2; i++) k.box(0.005, 0.04, 0.012, 0x050505, [i * 0.015, -0.055, 0.12]); k.box(0.012, 0.2, 0.012, IRON, [0, 0.03, 0.13], [0, 0, 0], { metal: 0.6 }); },
-  lentilles: (k) => { k.box(0.15, 0.05, 0.04, 0x1a1c1a, [0, 0.03, 0.11]).ring(0.108, 0.009, 0x1a1c1a, [0, 0.03, 0], undefined, undefined, [0.95, 1.08, 1]); for (const s of [-1, 1]) k.cyl(0.02, 0.024, 0.06, 0x1a1c1a, [s * 0.036, 0.03, 0.15], [Math.PI / 2, 0, 0], {}, 10).cyl(0.016, 0.016, 0.004, 0xff2a14, [s * 0.036, 0.03, 0.182], [Math.PI / 2, 0, 0], { glow: true }, 10); },
+  lentilles: (k) => { k.box(0.13, 0.044, 0.04, 0x1a1c1a, [0, 0.002, 0.08]).ring(0.1, 0.008, 0x1a1c1a, [0, 0.004, -0.015], undefined, undefined, [0.97, 1.1, 1]); for (const s of [-1, 1]) k.cyl(0.018, 0.022, 0.05, 0x1a1c1a, [s * 0.033, 0.002, 0.115], [Math.PI / 2, 0, 0], {}, 10).cyl(0.015, 0.015, 0.004, 0xff2a14, [s * 0.033, 0.002, 0.142], [Math.PI / 2, 0, 0], { glow: true }, 10); },
 };
 // dos : origine = os de la poitrine (1,24 m) ; le dos est vers −z (≈ −0,16 m)
 const BACK = {
@@ -349,7 +350,17 @@ const BACK = {
 // main gauche, bras plié ('up') : l'objet se construit vers +z ; bras pendant ('hang') : vers −y
 const HAND = {
   bougie: { hold: 'up', make: (k) => k.cyl(0.02, 0.022, 0.2, WAX, [0, -0.07, 0.07], [Math.PI / 2, 0, 0]).sph(0.012, FLAME, [0, -0.07, 0.195], [0.8, 0.8, 1.9], { glow: true }).cyl(0.045, 0.04, 0.008, GOLD, [0, -0.07, 0.03], [Math.PI / 2, 0, 0], { metal: 0.5 }, 10) },
-  couteau: { hold: 'hang', make: (k) => k.box(0.022, 0.1, 0.03, WOOD, [0, -0.08, 0.02], [0.5, 0, 0]).box(0.006, 0.19, 0.075, 0x8a8a8c, [0, -0.2, 0.09], [0.5, 0, 0], { metal: 0.6 }).box(0.007, 0.08, 0.05, BLOOD, [0, -0.25, 0.115], [0.5, 0, 0]) },
+  // feuille de boucher : large lame rectangulaire, trou d'accroche, mitre, manche riveté, sang sur le tranchant
+  couteau: { hold: 'hang', make: (k) => {
+    const lame = new THREE.Shape([[0, 0], [0.012, -0.03], [0.012, -0.2], [0.03, -0.218], [0.112, -0.206], [0.122, -0.19], [0.116, -0.034], [0.1, -0.012], [0.03, 0]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const trou = new THREE.Path(); trou.absarc(0.034, -0.186, 0.009, 0, Math.PI * 2, true); lame.holes.push(trou);
+    const fil = new THREE.Shape([[0.108, -0.036], [0.132, -0.045], [0.136, -0.19], [0.112, -0.206]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const sang = new THREE.Shape([[0.137, -0.075], [0.09, -0.085], [0.1, -0.11], [0.066, -0.125], [0.085, -0.15], [0.06, -0.172], [0.08, -0.205], [0.114, -0.207], [0.137, -0.19]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const plat = (sh, d, c, o) => k.put(new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 5 }).translate(-0.03, 0, -d / 2), c, [0, -0.135, 0.02], [0, -Math.PI / 2, 0], o);
+    plat(lame, 0.007, 0x8f9294, { metal: 0.7 }); plat(fil, 0.003, 0xd2d6d8, { metal: 0.8 }); plat(sang, 0.0082, BLOOD);
+    k.box(0.02, 0.022, 0.05, 0x5a5650, [0, -0.128, 0.025], [0, 0, 0], { metal: 0.6 }).box(0.022, 0.13, 0.034, 0x3a2414, [0, -0.055, 0.02]).box(0.024, 0.026, 0.044, 0x2c1a0e, [0, 0.012, 0.02]);
+    for (const y of [-0.095, -0.055, -0.015]) k.cyl(0.0045, 0.0045, 0.026, 0xb0a888, [0, y, 0.02], [0, 0, Math.PI / 2], { metal: 0.7 });
+  } },
   lanterne: { hold: 'hang', plumb: true, make: (k) => { k.ring(0.04, 0.005, IRON, [0, -0.13, 0], [0, 0, 0], { metal: 0.6 }).cone(0.065, 0.05, IRON, [0, -0.185, 0], [0, 0, 0], { metal: 0.6 }).cyl(0.035, 0.035, 0.1, 0xff9a40, [0, -0.26, 0], [0, 0, 0], { glow: true }).cyl(0.06, 0.065, 0.022, IRON, [0, -0.32, 0], [0, 0, 0], { metal: 0.6 }); around(4, (a) => k.rod([Math.cos(a) * 0.05, -0.2, Math.sin(a) * 0.05], [Math.cos(a) * 0.055, -0.32, Math.sin(a) * 0.055], 0.004, 0.004, IRON)); } },
   crochet: { hold: 'hang', make: (k) => k.box(0.12, 0.024, 0.024, WOOD, [0, -0.09, 0.01], [0, 1.57, 0]).path([[0, -0.1, 0.01], [0, -0.22, 0.01], [0, -0.3, 0.03], [0, -0.33, 0.08], [0, -0.29, 0.125], [0, -0.24, 0.12]], 0.009, 0.004, 0x7a7a7c, { metal: 0.7 }) },
   clochette: { hold: 'hang', plumb: true, make: (k) => k.cyl(0.012, 0.012, 0.08, WOOD, [0, -0.1, 0.01]).cyl(0.02, 0.055, 0.085, GOLD, [0, -0.18, 0.01], [0, 0, 0], { metal: 0.6 }, 12).sph(0.014, IRON, [0, -0.23, 0.01]) },
@@ -367,8 +378,17 @@ const BELT = {
   chaines: (k) => { for (let j = 0; j < 2; j++) for (let i = 0; i < 13; i++) { const a = -1.5 + (i / 12) * 3, d = Math.cos(a) * (0.09 + j * 0.08); k.ring(0.024, 0.0075, 0x6a6a6e, [Math.sin(a) * 0.225, 0.0 - d, 0.01 + Math.cos(a) * 0.205], [0, a + (i % 2 ? 1.57 : 0), 0.5], { metal: 0.7 }); } },
 };
 
-function eyesGlow(color) {   // pas de vraie lampe : ajouter ou retirer une lumière oblige à recompiler tous les matériaux
-  const k = new Kit(); for (const s of [-1, 1]) k.sph(0.013, color, [s * 0.034, 0.018, 0.143], [1.35, 0.75, 0.6], { glow: true });
+// Où sont les yeux sur chaque masque : [écart, hauteur, profondeur], mesurés sur les modèles (support « head »)
+const EYES = {
+  aucun: [0.03, -0.007, 0.104], sac: [0.028, 0.056, 0.119], bandeau: [0.034, 0.005, 0.149], cochon: [0.042, 0.035, 0.141], porcelaine: [0.041, 0.025, 0.127],
+  bandes: [0.034, 0.012, 0.142], bouc: [0.033, -0.005, 0.106], voile: [0.034, 0.018, 0.146], bec: [0.029, 0.073, 0.087], cerf: [0.039, -0.022, 0.101],
+  bois: [0.041, 0.024, 0.093], gueule: [0.026, 0.01, 0.124],
+};
+function eyesGlow(color, mask) {   // pas de vraie lampe : ajouter ou retirer une lumière oblige à recompiler tous les matériaux
+  const k = new Kit();
+  if (mask === 'cameraman') return k.cyl(0.02, 0.02, 0.006, color, [-0.025, 0.02, 0.297], [Math.PI / 2, 0, 0], { glow: true }, 12).bake();   // un seul œil : l'objectif
+  const [x, y, z] = EYES[mask] || EYES.aucun;
+  for (const s of [-1, 1]) k.sph(0.011, color, [s * x, y, z], [1.35, 0.75, 0.45], { glow: true });
   return k.bake();
 }
 export function crossMesh(item) {     // crucifix tenu : le long de +z (bras plié)
@@ -379,7 +399,8 @@ export function crossMesh(item) {     // crucifix tenu : le long de +z (bras pli
 }
 const flashlight = () => new Kit().cyl(0.017, 0.017, 0.13, 0x18181a, [0, -0.09, 0.015], [0, 0, 0], { metal: 0.4 }, 8).cyl(0.02, 0.03, 0.05, 0x18181a, [0, -0.17, 0.015], [Math.PI, 0, 0], { metal: 0.4 }, 10).bake();
 
-const MOUNT = { head: ['head', 0, 0.11, 0], hat: ['head', 0, 0.098, 0.035], face: ['head', 0, 0.098, 0.05], chest: ['chest', 0, 0, 0], hips: ['hips', 0, 0, 0], L: ['handL', 0, 0, 0], R: ['handR', 0, 0, 0] };
+// hat et face : le crâne du modèle de l'exorciste est décalé de 2 cm par rapport à son os
+const MOUNT = { head: ['head', 0, 0.11, 0], hat: ['head', 0.02, 0.098, 0.035], face: ['head', 0.02, 0.098, 0.05], chest: ['chest', 0, 0, 0], hips: ['hips', 0, 0, 0], L: ['handL', 0, 0, 0], R: ['handR', 0, 0, 0] };
 
 const QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), EU = new THREE.Euler();
 
@@ -414,7 +435,7 @@ export function applyLook(char, look) {
     const m = find(CULT.mask, L.mask);
     if (m.file && hasModel(m.file)) file('head', m.file, 0.28, [0, 0.005, 0.065], m.rot); else kit('head', FACE[m.id]);
     kit('head', HEAD[L.extra]);
-    const ey = find(CULT.eyes, L.eyes); if (ey.color) add('head', eyesGlow(ey.color));
+    const ey = find(CULT.eyes, L.eyes); if (ey.color) add('head', eyesGlow(ey.color, m.id));
     kit('chest', BACK[L.dos]);
     const h = HAND[L.main]; if (h) { const o = kit('L', h.make); char.hold.L = h.hold; if (h.pulse) char.pulse = o; if (h.plumb) char.plumb = char.accessories.at(-1); }
     add('R', flashlight());

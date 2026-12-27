@@ -492,10 +492,10 @@ export class Sound {
     g.connect(this.master);
     this.burst(t, 'highpass', 4000, 1, 0.3, 0.001, 0.012, g);
   }
-  click() {
+  click(vol = 1) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const g = new GainNode(this.ctx, { gain: 1 });
+    const g = new GainNode(this.ctx, { gain: vol });
     this.out(g);
     this.burst(t, 'highpass', 2500, 0.7, 0.4, 0.001, 0.025, g);
     this.burst(t + 0.04, 'highpass', 3000, 0.7, 0.2, 0.001, 0.02, g);
@@ -633,9 +633,9 @@ export class Sound {
   }
 
   // Plouf dans l'eau noire
-  splash(pos = null) {
+  splash(pos = null, vol = 0.8) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, g = new GainNode(this.ctx, { gain: 0.8 });
+    const t = this.ctx.currentTime, g = new GainNode(this.ctx, { gain: vol });
     this.out(g, pos);
     this.burst(t, 'lowpass', 1400, 0.7, 0.9, 0.01, 0.6, g);
     this.grains(t + 0.1, 20, 0.9, 1500, 5000, 0.2, g);
@@ -690,14 +690,40 @@ export class Sound {
     this.creak?.(pos, 0.3);
   }
 
-  // Vitre brisée (v0.8)
+  // Effort : souffle court et froissement de tissu (saut, escalade)
+  effort(vol = 0.4) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, g = new GainNode(this.ctx, { gain: vol });
+    this.out(g);
+    this.burst(t, 'bandpass', 900, 1.2, 0.5, 0.05, 0.16, g);
+    this.burst(t + 0.02, 'bandpass', 420, 2, 0.4, 0.04, 0.14, g);
+    this.burst(t + 0.1, 'highpass', 2600, 0.7, 0.16, 0.05, 0.18, g);
+  }
+
+  // Vitre brisée : choc, fêlure, éclats qui tintent puis retombent
   shatter(pos = null, vol = 1) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, g = new GainNode(this.ctx, { gain: vol });
     this.out(g, pos);
-    this.burst(t, 'highpass', 3200, 0.8, 0.9, 0.001, 0.25, g);
-    this.grains(t + 0.03, 14, 0.5, 2500, 7000, 0.35, g);
-    this.thump(t, 160, 60, 0.5, 0.08, g);
+    // le choc, puis la vitre qui se fend
+    this.thump(t, 210, 70, 0.8, 0.09, g);
+    this.burst(t, 'highpass', 1800, 0.7, 1, 0.001, 0.07, g);
+    this.burst(t + 0.012, 'bandpass', 4200, 0.8, 0.9, 0.001, 0.32, g);
+    this.burst(t + 0.05, 'highpass', 6500, 0.7, 0.5, 0.002, 0.45, g);
+    // gros éclats qui tintent, chacun à sa hauteur (partiels non harmoniques du verre)
+    const ting = (tt, f, peak, dur) => {
+      for (const [m, a] of [[1, 1], [2.32, 0.55], [4.25, 0.25]]) {
+        if (f * m > 14000) continue;
+        const o = new OscillatorNode(this.ctx, { frequency: f * m }), e = new GainNode(this.ctx);
+        this.env_(e, tt, peak * a, 0.001, dur / Math.sqrt(m)); o.connect(e).connect(g); o.start(tt); o.stop(tt + dur + 0.1);
+      }
+    };
+    for (let k = 0; k < 9; k++) ting(t + Math.random() * 0.09, 1700 + Math.random() * 3600, 0.13, 0.1 + Math.random() * 0.28);
+    // la pluie d'éclats au sol, en deux vagues qui s'éteignent
+    for (const [at, n, span, p] of [[0.24, 14, 0.3, 0.12], [0.55, 11, 0.7, 0.06]]) {
+      this.grains(t + at, n * 2, span, 3000, 9500, p * 2.2, g);
+      for (let k = 0; k < n; k++) { const u = Math.random(); ting(t + at + u * span, 2400 + Math.random() * 5200, p * (1 - u * 0.6), 0.05 + Math.random() * 0.13); }
+    }
   }
 
   // Pas lourds (quelqu'un marche derrière)

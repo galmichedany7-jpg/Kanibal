@@ -27,24 +27,24 @@ export const CONTAINER_SLOTS = 6; // cases d'un meuble fouillé
 
 // Objets : portions = viande pour le cadavre ; use = ce que fait l'objet quand on l'utilise (clic gauche)
 export const ITEMS = {
-  meat:       { name: 'Morceau de viande', portions: 1, model: 'viande', size: 0.26 },
-  meatBig:    { name: 'Gros morceau de viande', portions: 3, model: 'viande_grosse', size: 0.55, heavy: true, desc: 'Ralentit et laisse du sang.' },
-  jar:        { name: 'Bocal de viande', portions: 2, model: 'bocal', size: 0.22 },
+  meat:       { name: 'Morceau de viande', portions: 1, model: 'viande', size: 0.26, desc: 'Une portion pour le cadavre. À verser dans la baignoire ou une bouche d’ombre.' },
+  meatBig:    { name: 'Gros morceau de viande', portions: 3, model: 'viande_grosse', size: 0.55, heavy: true, desc: 'Trois portions d’un coup, mais son poids ralentit et il laisse une trace de sang.' },
+  jar:        { name: 'Bocal de viande', portions: 2, model: 'bocal', size: 0.22, desc: 'Deux portions bien conservées, sans poids ni traces de sang.' },
   battery:    { name: 'Piles neuves', use: 'battery', desc: 'Recharge la lampe torche.' },
   adrenaline: { name: "Seringue d'adrénaline", use: 'adrenaline', desc: 'Course très rapide pendant 10 s.' },
   eye:        { name: "L'œil du culte", use: 'eye', desc: 'Voir la viande à travers les murs pendant 25 s.' },
-  trap:       { name: 'Piège à loup', use: 'trap', desc: "Posé au sol : immobilise l'exorciste." },
+  trap:       { name: 'Piège à loup', use: 'trap', desc: "Posé au sol : immobilise l'exorciste (et la secte !). Refermé, il se réarme avec [E]." },
   sack:       { name: 'Sac de jute', use: 'sack', desc: "+2 cases d'inventaire pour toute la partie." },
-  lockpick:   { name: 'Crochet de serrurier', passive: true, desc: "Tant qu'il est dans l'inventaire : une cage s'ouvre à coup sûr (et plus vite)." },
+  lockpick:   { name: 'Crochet de serrurier', passive: true, desc: "Tant qu'il est dans l'inventaire : la serrure d'une cage n'a plus qu'un cran, bien plus facile à trouver." },
   hook:       { name: 'Crochet de boucher', passive: true, desc: "Tant qu'il est dans l'inventaire : les gros morceaux ne ralentissent plus et ne saignent plus." },
   pendulum:   { name: 'Pendule de sourcier', use: 'pendulum', desc: 'Montre la viande la plus proche pendant 40 s.' },
-  lantern:    { name: 'Lanterne à huile', use: 'lantern', desc: 'Posée au sol, elle éclaire pour toujours.' },
-  watch:      { name: 'Montre à gousset', use: 'watch', desc: 'Le rituel gagne 90 secondes.' },
+  lantern:    { name: 'Lanterne à huile', use: 'lantern', desc: 'Posée au sol, elle éclaire toute une pièce pour le reste de la partie, même sans courant.' },
+  watch:      { name: 'Montre à gousset', use: 'watch', desc: 'Le rituel gagne 90 secondes, pour toute la secte.' },
   incense:    { name: 'Encens noir', use: 'incense', desc: 'Un nuage de fumée épaisse autour de vous (20 s).' },
   musicbox:   { name: 'Boîte à musique', use: 'musicbox', desc: "Posée, elle joue 25 s : de quoi attirer l'exorciste ailleurs." },
-  junk:       { name: '', desc: 'Ne sert à rien.' },
+  junk:       { name: '', desc: 'Un souvenir des anciens occupants. Ne sert à rien.' },
 };
-export const EFFECTS = { adrenaline: { time: 10, speed: 1.6 }, eye: { time: 25 }, pendulum: { time: 40 }, watch: 90, incense: 20, musicbox: 25, sack: 2 };
+export const EFFECTS = { adrenaline: { time: 10, speed: 1.6 }, eye: { time: 25 }, pendulum: { time: 40 }, watch: 90, watchMax: 4, incense: 20, musicbox: 25, sack: 2 };
 
 // Paliers de tension (GDD §9) : part de la jauge
 export const TENSION = { flicker: 0.25, agitation: 0.5, powerCut: 0.75, powerCutShare: 0.45 };
@@ -103,7 +103,14 @@ export const FALL = { leg: 3.2, legTime: 90 };
 // Piège à loup : armé arm s après la pose (le temps de s'écarter), il prend n'importe quel membre qui marche dessus :
 // immobilisé hold s, jambe blessée legTime s, cri entendu à scream m. Volet qui tombe sur un membre : sonné palletStun s.
 export const FRIENDLY_FIRE = { on: true, arm: 2, hold: 3, legTime: 30, scream: 35, palletStun: 2 };
-export const WINDOW = { noise: 30, vault: 0.6, reach: 1.4 };
+export const WINDOW = { noise: 30, vault: 0.85, reach: 1.4 };
+// Piège à loup refermé : un membre le réarme en maintenant [E] hold s (il redevient dangereux après FRIENDLY_FIRE.arm s).
+// Lampe à huile posée au sol : éclaire toute une pièce, même pendant une coupure de courant.
+export const LANTERN = { color: 0xffa050, power: 95, range: 20, flicker: 0.12, own: true };
+export const TRAP = { rearm: 1.5 };
+// Passages secrets des cheminées (secte) : hold s pour s'y glisser, dark s dans le conduit, bruit à noise m aux deux bouts,
+// et la même cheminée ne resservira pas à ce joueur avant cooldown s.
+export const CHIMNEY = { reach: 1.1, hold: 0.8, dark: 1.4, noise: 14, cooldown: 20 };
 
 // Paliers : grand texte et coups d'horloge
 export const TIERS = [
@@ -214,12 +221,9 @@ export const HUNTER = {
 };
 
 // la cage de purification : temps avant de mourir (1re, 2e capture ; la 3e tue)
-// EQUILIBRAGE.md §8 : seul, on ne s'échappe pas à coup sûr. Un crochetage réussi n'ouvre que selfChance fois sur 1,
-// sauf avec un crochet de serrurier (item lockpick : lockpickHits réussites et ça s'ouvre). En multijoueur, un coéquipier libère.
-// v0.9 : la serrure était impossible (curseur trop rapide, zone de 0,06 s, un raté remettait tout à zéro, puis 70 % de
-// chances que la serrure tienne quand même). Maintenant : curseur en aller-retour à speed largeurs / s, zone de zone,
-// hits réussites ; un raté fait perdre une réussite (et l'exorciste l'entend). selfChance 1 : pas de hasard.
-export const PRISON = { times: [60, 30], selfChance: 1, lockpickHits: 2, lock: { hits: 3, speed: 0.85, zone: 0.2, speedUp: 0.06 } };   // speedUp : le curseur accélère un peu à chaque réussite
+// Serrure (lockgame.js) : stages crans à passer, zone = largeur du bon angle, strain = temps avant que le crochet ripe
+// (le bruit porte à HUNTER.noise.lockFail m). Le crochet de serrurier (item lockpick) rend la serrure plus facile.
+export const PRISON = { times: [60, 30], lock: { stages: 2, zone: 0.07, strain: 0.7 }, lockpick: { stages: 1, zone: 0.13, strain: 1.1 } };   // serrure (lockgame.js) : crans à passer, largeur du bon angle (sur ±1), secondes avant que le crochet ripe ; lockpick : avec le crochet de serrurier
 
 // Anti-camping (EQUILIBRAGE.md §2) : une jauge se remplit quand l'exorciste reste près d'une cage occupée ou de la baignoire.
 // cage : s cumulées à moins de radius m → la cage s'ouvre · tub : s cumulées à moins de tubRadius m → le cadavre le repousse (sonné stun s)
@@ -231,7 +235,7 @@ export const TERROR = { radius: 24, chase: 32 };
 // Volets (EQUILIBRAGE.md §4, les palettes de Dead by Daylight) : au-dessus de certaines portes, un volet de bois retenu
 // par une corde. [E] : il tombe et bloque la porte. L'exorciste pris dessous est sonné stun s ; pour passer, il le casse (breakTime s).
 // share : part des portes qui en ont un (manoir et bâtiments)
-export const PALLET = { share: 0.22, max: 28, reach: 1.8, stun: 2.2, breakTime: 2.5 };
+export const PALLET = { share: 0.22, max: 28, reach: 1.8, stun: 2.2, breakTime: 2.5, cultBreak: 4, cultNoise: 22 };   // cultBreak : la secte démonte un volet tombé en maintenant [E]
 
 // Fin de partie (EQUILIBRAGE.md §11 et §12)
 // Au bout du temps, l'exorciste ne gagne que s'il a enfermé ou purifié au moins la moitié de la secte (captureShare) ;
@@ -291,9 +295,11 @@ export const START = { exoDelay: 5 };
 // run : secondes de course avec une jauge pleine · regen : secondes pour la remplir · delay : pause avant de récupérer
 // minToRun : à bout de souffle, il faut revenir à cette part de la jauge pour recourir
 export const STAMINA = { run: 9, regen: 7, delay: 1.2, minToRun: 0.35 };
-// Vision de l'exorciste (v0.8) : il voit mieux que la secte. Brume moins épaisse (fog, la secte : 0.042), nuit un peu
-// plus claire (ambient, la secte : 0.06), lampe qui porte plus loin (torchRange m, la secte : 22), plus large et plus forte.
-export const EXO_VISION = { fog: 0.027, ambient: 0.2, torchRange: 34, torchAngle: 0.62, torchPower: 1.5 };
+// Vision (retour de playtest : trop sombre) : brume (fog), clarté de la nuit (ambient, sky = couleur du ciel),
+// lampe torche : portée (torchRange m), ouverture (torchAngle), force (torchPower). L'exorciste voit mieux que la secte.
+export const NIGHT_GAMMA = 2.75;   // éclaircit les ombres de l'image pendant la partie (2,2 = neutre)
+export const CULT_VISION = { fog: 0.029, ambient: 0.9, sky: 0x34466a, torchRange: 36, torchAngle: 0.62, torchPower: 2.7 };
+export const EXO_VISION = { fog: 0.022, ambient: 1.15, sky: 0x3a4c70, torchRange: 44, torchAngle: 0.72, torchPower: 3.2 };
 export const EXO_SPEED = 1.08;   // l'exorciste joué par un humain (mode exorciste) : ×4,2 m/s en course
 
 // Être porté (EQUILIBRAGE.md §7) : à terre, l'exorciste vous charge sur l'épaule et marche vers la cage la plus proche.

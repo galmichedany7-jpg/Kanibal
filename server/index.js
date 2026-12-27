@@ -40,6 +40,7 @@ const rules = {
   captureShare: G.ENDGAME?.captureShare ?? 0.5,
   hatch: { lastMinutes: G.HATCH?.lastMinutes ?? 150, ritualBelow: G.HATCH?.ritualBelow ?? 0.75 },
   bell: G.MOUTHS?.bell ?? 5,
+  watch: G.EFFECTS?.watch ?? 90, watchMax: G.EFFECTS?.watchMax ?? 4,
   difficulties: Object.keys(G.DIFFICULTIES || { facile: 1, normal: 1, cauchemar: 1 }).filter((d) => d !== 'paisible'),   // paisible = sans exorciste : solo seulement
   maxPlayers: Math.min(6, +env.MAX_PLAYERS_PER_ROOM || 6),
   maxFeed: 40,
@@ -183,6 +184,7 @@ async function handle(c, m, ws) {
     // ------------------------------------------------ partie : arbitré par le serveur
     case 'feed': return r.feed(c, m.n);
     case 'bless': return r.bless(c, m.n);
+    case 'watch': return r.watch(c);
     case 'status': return r.status(c, m);
     case 'hatchClose': return r.hatchClose(c);
     // ------------------------------------------------ partie : relayé

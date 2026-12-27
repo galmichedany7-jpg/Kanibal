@@ -15,6 +15,8 @@ import { cultSpawn, groupAround } from './spawns.js';
 import { createMouths } from './mouths.js';
 import { createHatch } from './hatch.js';
 import { createPallets } from './pallets.js';
+import { createChimneys } from './chimney.js';
+import { createWater } from './water.js';
 import { initialMeat } from './meat.js';
 import { segCross, segDist } from './geom.js';
 import { snapshot, SNAP_HZ, stateCode } from './remote.js';
@@ -40,7 +42,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
     cheats: { freeze: false, infiniteMeat: false, infiniteBattery: true, xray: false, invisible: false },
     lost: { leg: false, eye: false, mouth: false },
   };
-  player.speedMul = R.EXO_SPEED; player.canRun = true; player.canJump = false; player.staminaCfg = null; player.tired = false;
+  player.speedMul = R.EXO_SPEED; player.canRun = true; player.canJump = true; player.slim = false; player.staminaCfg = null; player.tired = false;
   for (const id of ['stamina', 'wiggle']) document.getElementById(id)?.remove();
 
   // ---------------------------------------------------------------- viande (posée par terre, la secte la ramasse)
@@ -70,6 +72,8 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
   const mouths = createMouths({ world, scene, rng: (net ? shared : rng).fork(55) });   // bouches d'ombre (EQUILIBRAGE.md §1)
   const hatch = createHatch({ scene, nav, sound, rng: (net ? shared : rng).fork(88) });   // la trappe (EQUILIBRAGE.md §12)
   const pallets = net ? createPallets({ world, scene, grid, rng: shared.fork(66) }) : null;   // volets que la secte fait tomber
+  const chimneys = createChimneys({ world, scene });   // passages de la secte : on les voit, on les entend
+  const pondWater = createWater({ world, scene, player, sound });
   // point de dépôt le plus proche : la baignoire ou une bouche ouverte
   const depotFor = (b) => { const m = mouths.nearest(b.pos); return m && m.pos.distanceTo(b.pos) < tub.distanceTo(b.pos) ? m : null; };
 
@@ -424,6 +428,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
   }
   function checkWin() {
     const free = bots.filter((b) => b.state !== 'dead' && b.state !== 'caged');
+    if (bots.length === 1 && bots[0].state === 'caged') return;   // un membre seul garde sa chance : la serrure, ou la purification
     if (!free.length && !g.ended) { banner('LA SECTE EST BRISÉE', 'Tous ses membres sont morts ou enfermés.', 4); g.winning = 3.5; g.won = true; }
   }
 
@@ -620,7 +625,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       snapT = 1 / SNAP_HZ;
       net.send(snapshot(net, player, { st: stateCode('free'), to: torchOn() ? 1 : 0, sw: swings, ...(g.carrying ? { cy: g.carrying.id } : {}), ...(g.blessing ? { bl: 1 } : {}) }));
     }
-    if (g.wait > 0) return;
+    if (g.wait > 0 || g.winning !== undefined) return;
     pallets.update(dt, self, (p) => { sound.slam(p.pos, 0.9); toast('Vous fracassez le volet.', 2); net.event('palletBreak', { i: pallets.list.indexOf(p) }); });
     for (const tr of world.traps || []) {
       if (tr.armT > 0) { tr.armT -= dt; continue; }
@@ -652,6 +657,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       if (m.state === 'dead') { g.stats.kills++; sound.groan(b.pos, 0.8, 2); smokePuff(b.pos); banner('PURIFIÉ', `${b.name} est mort.`, 3); if (g.carrying === b) g.carrying = null; }
       if (m.state === 'escaped') { g.escapedName = b.name; banner("LA SECTE S'ENFUIT", `${b.name} s'est glissé dans la trappe.`, 3.5); }
     });
+    net.on('clock', (m) => { toast(`La secte ralentit le temps : le rituel dure ${R.EFFECTS.watch} s de plus.`, 4); sound.clockStrike(1, 0.6); });
     net.on('left', (m) => { const b = of(m.id); if (b) { if (g.carrying === b) g.carrying = null; toast(`${b.name} a quitté la partie.`); } });
     net.on('end', (m) => {
       if (g.ended || g.winning !== undefined) return;
@@ -682,14 +688,17 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
           if (!R.ITEMS[e.kind] || (e.r && (e.kind === 'musicbox' || props.has(e.pos.join())))) break;
           props.add(e.pos.join());
           const m = propMesh(e.kind), pos = V3(e.pos); m.position.copy(pos); scene.add(m);
-          if (e.kind === 'trap') (world.traps ||= []).push({ pos, mesh: m, armed: true, armT: R.FRIENDLY_FIRE.arm });
-          else if (e.kind === 'lantern') { const L = new THREE.PointLight(0xffa050, 3, 9, 1.6); L.position.copy(pos).setY(pos.y + 0.35); scene.add(L); }
+          if (e.kind === 'trap') (world.traps ||= []).push({ pos, mesh: m, armed: true, armT: R.FRIENDLY_FIRE.arm, cult: true });
+          else if (e.kind === 'lantern') world.addLight({ x: pos.x, y: pos.y + 0.45, z: pos.z }, R.LANTERN);
           else if (e.kind === 'musicbox') sound.musicbox({ x: pos.x, y: pos.y + 0.2, z: pos.z }, R.EFFECTS.musicbox);
           break;
         }
         case 'trapGone': for (const tr of world.traps || []) if (tr.armed && tr.pos.distanceTo(V3(e.pos)) < 0.2) { tr.armed = false; tr.mesh.rotation.x = 0.3; } break;
+        case 'trapArm': for (const tr of world.traps || []) if (!tr.armed && tr.pos.distanceTo(V3(e.pos)) < 0.2) { tr.armed = true; tr.armT = R.FRIENDLY_FIRE.arm; tr.mesh.rotation.x = 0; snd?.creak(tr.pos, 0.6); } break;
+        case 'lockFail': { const c = world.cages?.[e.c]; if (c && !e.r) { snd.slam(c.lock, 0.7); if (c.lock.distanceTo(player.pos) < R.HUNTER.noise.lockFail) toast('Un crochet ripe dans une serrure : quelqu’un tente de sortir de sa cage.', 2.5); } break; }
+        case 'chimney': for (const i of [e.a, e.b]) { const c = chimneys.list[i]; if (c && !e.r) { snd.rummage(c.pos); smokePuff(c.front.clone().setY(c.floor + 0.4), 3, 0.9); } } break;
         case 'smoke': { const p = V3(e.pos); for (let k = 0; k < 4; k++) smokePuff(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)), R.EFFECTS.incense, 2.4); break; }
-        case 'window': { const w = world.windows?.[e.i]; if (w && !w.broken) { w.broken = true; w.box.off = true; world.breakGlass?.(w); snd?.shatter(w.pos.clone().setY(w.y + 1.5), 1); } break; }
+        case 'window': { const w = world.windows?.[e.i]; if (w && !w.broken) { w.broken = true; w.box.off = true; { const b = w.box.clone(); b.noClimb = true; grid.dyn.add(b); } world.breakGlass?.(w); snd?.shatter(w.pos.clone().setY(w.y + 1.5), 1); } break; }
         case 'pallet': {
           const pl = pallets.list[e.i]; if (!pl || pl.state !== 'up') break;
           const hit = pallets.under(pl, player.pos);
@@ -719,7 +728,8 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
       tNow = t;
       if (toastT > 0 && (toastT -= dt) <= 0) hud.toast.classList.remove('on');
       if (g.ended) return;
-      if (g.winning !== undefined) { if ((g.winning -= dt) <= 0) end(); drawHud(); return; }
+      pondWater.update(dt, t);
+      if (g.winning !== undefined) { if (net) netUpdate(dt, t); if ((g.winning -= dt) <= 0) end(); drawHud(); return; }
       if (net) netUpdate(dt, t);
       if (net) g.time = net.timeLeft(); else if (!g.cheats.freeze) g.time -= dt;
       if (!net && g.time <= 0) {
@@ -810,7 +820,7 @@ export function createExoGame({ scene, camera, player, world, sound, seed, nav, 
         if (nearTub) g.campWarn = Math.max(g.campWarn, g.campTub / A.tub);
         if (g.campTub >= A.tub) { g.campTub = 0; g.stunT = A.stun; sound.groan(tub, 1.3, 3); flash('rgba(90,0,0,0.6)'); banner('LE CADAVRE VOUS REPOUSSE', `Vous êtes resté trop longtemps près de la baignoire : sonné ${A.stun} s.`, 3); }
       }
-      player.speedMul = (g.stunT > 0 ? 0 : g.carrying ? X.carrySlow : 1) * R.EXO_SPEED * (g.bonusT > 0 ? R.ANTITUNNEL.bonusSpeed : 1); player.canRun = !g.carrying && !(g.stunT > 0);
+      player.speedMul = (g.stunT > 0 ? 0 : g.carrying ? X.carrySlow : 1) * R.EXO_SPEED * (g.bonusT > 0 ? R.ANTITUNNEL.bonusSpeed : 1); player.canRun = !g.carrying && !(g.stunT > 0); player.canJump = !g.carrying && !g.blessing;
       // visée et [E] maintenu (bénir)
       if (g.ui) { drawHud(); return; }
       const tgt = player.mode === 'normal' ? findTarget() : null;

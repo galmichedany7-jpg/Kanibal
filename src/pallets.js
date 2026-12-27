@@ -36,6 +36,7 @@ export function createPallets({ world, scene, grid, rng }) {
     scene.add(g);
     const half = alongX ? new THREE.Vector3(w / 2, 0, 0.12) : new THREE.Vector3(0.12, 0, w / 2);
     const box = new THREE.Box3(new THREE.Vector3(cx - half.x, d.y, cz - half.z), new THREE.Vector3(cx + half.x, d.y + 2.1, cz + half.z));
+    box.noClimb = true;   // un volet tombé ne s'escalade pas
     // normale de la porte (pour pousser le joueur du bon côté)
     const normal = alongX ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
     return { pos: new THREE.Vector3(cx, d.y + 1, cz), floor: d.y, box, normal, g, rolled, cord, panel, state: 'up', breakT: 0, name: d.building };

@@ -129,6 +129,7 @@ export class Net {
         break;
       case 'portions': if (this.match) this.match.portions = m.total; break;
       case 'status': this.status.set(m.id, { state: m.state, captures: m.captures }); break;
+      case 'clock': if (this.match) { this.match.duration = m.duration; this.match.watches = m.watches; } break;   // montre à gousset
       case 'hatch': if (this.match) this.match.hatch = m.state; break;
       case 'end': if (this.match) this.match.ended = m; break;
       case 'pong': {

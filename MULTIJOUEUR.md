@@ -114,6 +114,7 @@ Pour l'**application Electron**, il n'y a pas de domaine à deviner : il faut la
 | Serveur : salons, rôles, départ, portions, trappe, fin de partie, résultats, reprise de place | fait, testé |
 | Partie côté secte et côté exorciste entre vrais joueurs | fait, testé en local : 2 fenêtres de jeu + 1 joueur simulé |
 | Coups, à terre, porter, se débattre, cage, blessure, libération, viande, baignoire, bénédiction, volets, piège, glas, trappe qui s'ouvre, forfait | testé en jeu |
+| Montre à gousset, serrure, piège réarmé, cheminée, membre visible en cage | testé en local avec 1 joueur simulé |
 | Sel franchi, double et échange, relever un frère | testé en jeu |
 | Fouille des cachettes, bouches d'ombre, épreuves partagées, évasion par la trappe | écrit, pas testé entre deux joueurs |
 | Lanceur : installation, mise à jour, jeu installé contre navigateur | testé en local ; fichiers publiés sur GitHub contrôlés (empreintes) |

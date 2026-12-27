@@ -13,6 +13,7 @@ const frag = /* glsl */`
   uniform float uTime;
   uniform vec2 uRes;      // taille de l'écran
   uniform vec2 uSrc;      // taille de l'image interne
+  uniform float uGamma;   // 2,2 = image fidèle ; plus haut = ombres plus claires (rules.js → NIGHT_GAMMA)
   uniform float uGlitch;  // 0..1 : parasites plus forts (peur, coups...)
   varying vec2 vUv;
 
@@ -36,7 +37,7 @@ const frag = /* glsl */`
     col.g = texture2D(tDiffuse, uv).g;
     col.b = texture2D(tDiffuse, uv - vec2(ca * 1.4, 0.0)).b;
 
-    col = pow(max(col, 0.0), vec3(1.0 / 2.2));        // linéaire → écran
+    col = pow(max(col, 0.0), vec3(1.0 / uGamma));        // linéaire → écran
 
     // étalonnage : un peu désaturé, noirs relevés et verdâtres
     float l = dot(col, vec3(0.299, 0.587, 0.114));
@@ -57,7 +58,7 @@ const frag = /* glsl */`
 
     // vignette
     vec2 d = vUv - 0.5;
-    col *= 1.0 - dot(d, d) * 1.5;
+    col *= 1.0 - dot(d, d) * 1.2;
     // légère respiration de luminosité
     col *= 0.97 + 0.03 * sin(uTime * 5.3) * sin(uTime * 2.1);
 
@@ -75,6 +76,7 @@ export class VHS {
     this.material = new THREE.ShaderMaterial({
       vertexShader: vert, fragmentShader: frag,
       uniforms: {
+        uGamma: { value: 2.2 },
         tDiffuse: { value: this.target.texture },
         uTime: { value: 0 },
         uRes: { value: new THREE.Vector2() },

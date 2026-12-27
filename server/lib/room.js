@@ -6,7 +6,7 @@ import { saveResult } from './store.js';
 
 export const ROLES = ['cult', 'exo'];
 // ce qui change le domaine pour de bon : gardé pendant la partie et renvoyé à un joueur qui revient
-const LASTING = new Set(['take', 'drop', 'box', 'act', 'prop', 'trapGone', 'pallet', 'palletBreak', 'window', 'mouths']);
+const LASTING = new Set(['take', 'drop', 'box', 'act', 'prop', 'trapGone', 'pallet', 'palletBreak', 'window', 'mouths', 'trapArm']);
 const OUT = new Set(['dead', 'escaped', 'left']);   // n'est plus dans la partie
 
 export class Room {
@@ -159,6 +159,14 @@ export class Room {
     this.broadcast({ t: 'portions', total: m.portions, delta: n, by: c.id, bell });
     if (m.portions >= m.target) this.end('cult', 'ritual');
   }
+  // montre à gousset : un membre de la secte rallonge la partie pour tout le monde
+  watch(c) {
+    if (!this.running || c.role !== 'cult') return;
+    const m = this.match;
+    if ((m.watches || 0) >= this.rules.watchMax) return;
+    m.watches = (m.watches || 0) + 1; m.duration += this.rules.watch;
+    this.broadcast({ t: 'clock', duration: m.duration, watches: m.watches, by: c.id });
+  }
   bless(c, n) {
     if (!this.running || c.role !== 'exo') return;
     n = Math.round(Number(n));
@@ -212,8 +220,8 @@ export class Room {
     const inPlay = present.filter(([, s]) => !OUT.has(s.state));
     const escaped = cult.some(([, s]) => s.state === 'escaped');
     if (!inPlay.length) return this.end(escaped ? 'draw' : 'exo', escaped ? 'escape' : 'purge');
-    // toute la secte encore en jeu est en cage au même moment
-    if (inPlay.every(([, s]) => s.state === 'caged')) return this.end(escaped ? 'draw' : 'exo', escaped ? 'escape' : 'caged');
+    // toute la secte encore en jeu est en cage au même moment (un membre seul garde sa chance : la serrure, ou la purification)
+    if (cult.length > 1 && inPlay.every(([, s]) => s.state === 'caged')) return this.end(escaped ? 'draw' : 'exo', escaped ? 'escape' : 'caged');
   }
   end(winner, reason) {
     const m = this.match;

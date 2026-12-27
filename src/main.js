@@ -8,6 +8,7 @@ import './hub.css';
 import { say } from './hudkit.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
+import { createHands } from './hands.js';
 import { VHS } from './post.js';
 import { Sound } from './audio.js';
 import { randomSeed, makeRng } from './rng.js';
@@ -69,6 +70,9 @@ let game = null, nav = null, role = null, opts = null;
 player.onStep = (loud) => { sound.footstep(world.surfaceAt(player.pos), loud); game?.onStep?.(loud); };
 player.onLand = (force) => { sound.footstep(world.surfaceAt(player.pos), force * 1.4, true); game?.onLand?.(force); };
 player.onFall = (drop) => game?.onFall?.(drop);
+player.onJump = () => { sound.effort(0.25); };
+player.onClimb = (rise) => { sound.effort(0.5); sound.footstep(world.surfaceAt(player.pos), 0.8); game?.onClimb?.(rise); };
+const hands = createHands(camera, () => role);   // nos mains, visibles quand on grimpe ou qu'on enjambe
 
 // ---------------------------------------------------------------- lampe torche
 const torch = new THREE.SpotLight(0xfff0d0, 28, 22, 0.48, 0.55, 1.6);
@@ -293,7 +297,7 @@ function hubCamera() {
   player.yaw = at.yaw - 0.46 + Math.sin(t * 0.11) * 0.09; player.pitch = at.pitch + Math.sin(t * 0.17) * 0.03;   // la baignoire est à gauche du panneau
 }
 // au menu, la nuit est plus claire qu'en partie : on doit voir le manoir derrière les textes
-function hubMood(on) { hemiLight.intensity = on ? 1.6 : 0.06; hemiLight.color.set(on ? 0x5a6a90 : 0x1c2436); scene.fog.density = on ? 0.018 : 0.042; }
+function hubMood(on) { hemiLight.intensity = on ? 1.6 : R.CULT_VISION.ambient; hemiLight.color.set(on ? 0x5a6a90 : R.CULT_VISION.sky); scene.fog.density = on ? 0.018 : R.CULT_VISION.fog; }
 const voice = createVoiceMeter(player);   // jauge du chat vocal de proximité (à gauche)
 let proximity = null;                      // voix des autres en 3D (proximity.js), créé avec la partie
 const go = (q) => { const u = new URLSearchParams(q); if (debug) u.set('debug', ''); location.search = u.toString().replace(/=(&|$)/g, '$1'); };
@@ -329,10 +333,11 @@ function startGame(o) {
   const remotes = o.net ? createRemotes({ scene, sound, world, net, roster: net.match.roster, role }) : null;
   if (o.net) Object.assign(common, { net, remotes, players: o.cultists });
   game = role === 'exo' ? createExoGame({ ...common, cultists: o.cultists || 3 }) : createGame(common);
-  // l'exorciste voit mieux que la secte (v0.8, rules.js → EXO_VISION)
-  if (role === 'exo') {
-    const V = R.EXO_VISION;
-    scene.fog.density = V.fog; hemiLight.intensity = V.ambient; hemiLight.color.set(0x2a3448);
+  // l'exorciste voit mieux que la secte (rules.js → EXO_VISION, CULT_VISION)
+  {
+    const V = role === 'exo' ? R.EXO_VISION : R.CULT_VISION;
+    vhs.material.uniforms.uGamma.value = R.NIGHT_GAMMA;
+    scene.fog.density = V.fog; hemiLight.intensity = V.ambient; hemiLight.color.set(V.sky);
     torch.distance = V.torchRange; torch.angle = V.torchAngle; torchPower = V.torchPower; torch.shadow.camera.far = V.torchRange;
   }
   godCtx.game = game; if (preview.active) preview.hide();
@@ -402,7 +407,7 @@ async function reconnect() {
 // petites bulles d'aide au début
 function hints() {
   const list = role === 'cult'
-    ? ['[Q] Sentir où est le cadavre.', 'Maintenez [E] pour fouiller les meubles : la viande est cachée partout.', '[F] Éteindre la lampe : l’exorciste vous voit de plus loin quand elle est allumée.', '[T] Se cacher, près d’une armoire.']
+    ? ['[Q] Sentir où est le cadavre.', 'Maintenez [E] pour fouiller les meubles : la viande est cachée partout.', '[F] Éteindre la lampe : l’exorciste vous voit de plus loin quand elle est allumée.', '[T] Se cacher, près d’une armoire.', '[Tab] Ouvrir le sac. Le chiffre de l’objet tenu le range.', '[Espace] Sauter, ou escalader la caisse ou le meuble devant vous.']
     : ['[Clic] Frapper au crucifix. Deux coups : le membre tombe. [E] pour le porter, puis [E] devant une cage.', 'Devant un membre en cage : [1] [2] [3] pour lui briser la jambe, brûler un œil ou sceller la bouche.', '[Q] Prière : révèle la secte proche. Maintenez [E] à la baignoire pour la bénir.'];
   list.forEach((h, i) => setTimeout(() => { if (state === 'play') { const el = document.getElementById('toast'); say(el, h); el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 4200); } }, 9000 + i * 6000));
 }
@@ -469,6 +474,7 @@ function frame(now) {
     player.applyCamera(dt);
     preview.update(t, dt);
   } else if (state === 'end' || state === 'pause') voice.update(dt, false);
+  hands.update(player);
   world.update(t, dt, camera.position);
   moon.position.copy(player.pos).addScaledVector(MOON_DIR, 60);
   moon.target.position.copy(player.pos);

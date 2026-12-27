@@ -70,7 +70,7 @@
 | 2 | **Anti-camping** : 20 s cumulées à moins de 12 m d'une cage occupée, et la cage se rouvre. 30 s à moins de 10 m de la baignoire, et le cadavre repousse l'exorciste (sonné 4 s). La jauge redescend quand il s'éloigne ; en mode exorciste, elle s'affiche dès 25 %. | `ANTICAMP` |
 | 4 | **Volets** : au-dessus d'environ 1 porte sur 5, un volet roulé. [E] le fait tomber : il bloque la porte. L'exorciste dessous est sonné 2,2 s ; pour passer, il le casse en 2,5 s. **Murets** : environ 90 murets bas (0,45 m) dehors, près des cages et des lieux. La secte les saute (Espace) ; l'exorciste ne saute pas et doit faire le tour. | `PALLET` |
 | 5 | **Rayon de terreur** : battement de cœur quand l'exorciste est à moins de 24 m (32 m quand il poursuit), plus rapide et plus fort quand il approche. | `TERROR` |
-| 8 | **Se libérer seul** : un crochetage réussi n'ouvre la cage qu'une fois sur 3. Avec le nouvel objet **crochet de serrurier**, 2 réussites suffisent et ça s'ouvre à coup sûr. | `PRISON.selfChance`, `lockpickHits` |
+| 8 | **Se libérer seul** : une vraie serrure à deux crans (pencher le crochet, tourner). Insister au mauvais angle fait riper le crochet, et l'exorciste l'entend. Le **crochet de serrurier** : un seul cran, plus large. | `PRISON.lock`, `PRISON.lockpick` |
 | 9 | **À terre** (mode exorciste) : se relève seul au bout de 60 s (25 avant), ou un coéquipier le relève en 8 s. | `EXO.downTime`, `EXO.revive` |
 | 10 | **Anti-tunnel** : en sortant d'une cage (crochetage, coéquipier ou anti-camping), 15 s de grâce et +10 % de vitesse. L'exorciste qui enferme un **autre** membre que le précédent gagne +10 % de vitesse pendant 15 s. | `ANTITUNNEL` |
 | 11 | **Fin du temps** : l'exorciste ne gagne que s'il a enfermé ou purifié au moins la moitié de la secte ; sinon, **match nul**. En solo : il faut avoir été enfermé au moins une fois. | `ENDGAME` |
@@ -140,6 +140,18 @@ Mode dieu (F2) : boutons « Ouvrir la trappe », « Changer les bouches d'ombre 
 7. Rayon de terreur et glas (5, 15).
 8. Économie de la viande et objectif unique (13, 14, 16).
 9. Condition de victoire et dernière chance (11, 12).
+
+## Retour de playtest à deux (décembre 2026)
+
+| Retour | Réponse | Réglage |
+|---|---|---|
+| Pièges à usage unique | La secte réarme un piège déclenché en maintenant [E]. | `TRAP` |
+| Volets bloquants pour tous | La secte peut casser un volet tombé : 4 s et beaucoup de bruit. | `PALLET.cultBreak`, `cultNoise` |
+| Passages secrets | Les cheminées du manoir communiquent (secte seulement, bruit et suie). | `CHIMNEY` |
+| Saut et relief | Saut plus haut, escalade des obstacles de 0,45 à 1,55 m, fenêtres enjambées. L'exorciste saute et escalade aussi, mais ne passe ni par les fenêtres ni par les cheminées. | `JUMP`, `CLIMB` (player.js), `WINDOW` |
+| Trop sombre | Lampe torche et lumière ambiante plus fortes, ombres éclaircies, lampe à huile qui éclaire une pièce entière. | `CULT_VISION`, `EXO_VISION`, `NIGHT_GAMMA`, `LANTERN` |
+| Montre à gousset sans effet en ligne | Le serveur ajoute les 90 s, 4 fois au plus par partie. | `EFFECTS.watch`, `watchMax` |
+| Seul membre en cage : partie finie, membre invisible | À un seul membre, la partie continue pendant la cage. | `server/lib/room.js` |
 
 Sources :
 - [Hook Stages (wiki DbD)](https://deadbydaylight.wiki.gg/wiki/Hook_Stages)

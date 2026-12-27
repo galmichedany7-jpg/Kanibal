@@ -9,6 +9,7 @@ import { loadModel, loadInstanced, hasModel } from './models.js';
 import { MODEL_FIT } from './modelfit.js';
 import { makeRng } from './rng.js';
 import { SEARCHABLE } from './rules.js';
+import { JUMP } from './player.js';
 
 const SIDES = [['px', 1, 0], ['nx', -1, 0], ['pz', 0, 1], ['nz', 0, -1]];
 const SURFACE = {
@@ -87,10 +88,10 @@ export function buildWorld(scene, seed) {
   // ------------------------------------------------------------------ lampes
   world.flickerBoost = 0;
   // coupure de courant : une part des lampes s'éteint pour de bon (tirage reproductible)
-  world.powerCut = (share, rnd = Math.random) => { for (const s of world.sources) if (rnd() < share) s.cut = true; };
+  world.powerCut = (share, rnd = Math.random) => { for (const s of world.sources) if (!s.own && rnd() < share) s.cut = true; };
   world.addLight = (p, opts) => {
     const src = { pos: new THREE.Vector3(p.x, p.y, p.z), color: new THREE.Color(opts.color), power: opts.power, range: opts.range,
-      flicker: opts.flicker || 0, off: 0, phase: Math.random() * 100, glow: [], k: 1 };
+      flicker: opts.flicker || 0, off: 0, phase: Math.random() * 100, glow: [], k: 1, own: !!opts.own };   // own : flamme indépendante du courant (lampe à huile)
     world.sources.push(src);
     return src;
   };
@@ -210,10 +211,10 @@ export function buildWorld(scene, seed) {
 
   world.update = (t, dt, cam) => {
     for (const s of world.sources) {
-      const fl = s.flicker + world.flickerBoost;   // la tension fait vaciller toutes les lampes
+      const fl = s.own ? s.flicker : s.flicker + world.flickerBoost;   // la tension fait vaciller toutes les lampes
       if (fl > 0) {
         if (s.off > 0) s.off -= dt;
-        else if (Math.random() < fl * dt * 1.2) s.off = 0.03 + Math.random() * 0.3 * Math.min(1, fl);
+        else if (!s.own && Math.random() < fl * dt * 1.2) s.off = 0.03 + Math.random() * 0.3 * Math.min(1, fl);
       }
       const hum = 1 + Math.sin(t * 11 + s.phase) * 0.05 * fl + Math.sin(t * 29 + s.phase * 2) * 0.03;
       s.k = s.cut ? 0 : s.off > 0 ? 0.04 + Math.random() * 0.12 : hum;
@@ -995,15 +996,15 @@ function buildOutdoor(B, layout, world, rng) {
     },
     etang(x, z, rot, label) {
       const r = rng.range(9, 11);
-      new Placer(B, x, 0, z, 0).geom('mirror', new THREE.CircleGeometry(r, 18).rotateX(-Math.PI / 2).translate(0, 0.03, 0));
+      const cx = x, cz = z;   // centre de l'eau (le radeau bouge plus bas) ; la surface est animée par water.js
       new Placer(B, x, 0, z, 0).geom('dirt', new THREE.RingGeometry(r, r + 1.2, 18).rotateX(-Math.PI / 2).translate(0, 0.02, 0));
       for (let k = 0; k < 40; k++) {
         const a = rng.range(0, 6.28), d = r + rng.range(-0.4, 0.8);
         const P = new Placer(B, x + Math.cos(a) * d, 0, z + Math.sin(a) * d, 0, rng.range(0, 3));
         for (let j = 0; j < 4; j++) P.geom('leaves', new THREE.CylinderGeometry(0.008, 0.015, rng.range(0.7, 1.4), 3).rotateZ(rng.range(-0.25, 0.25)).translate(rng.range(-0.15, 0.15), 0.5, rng.range(-0.15, 0.15)));
       }
-      // parcours de sauts : du ponton, une longue spirale de pieux fins autour du radeau (tomber dans l'eau : retour au dernier repère).
-      // Distances calculées sur le saut en courant : il faut viser, prendre de l'élan et s'arrêter net.
+      // parcours de sauts : du ponton, une longue spirale de pieux autour du radeau (si on tombe, on patauge jusqu'à la rive ou jusqu'au rocher plat).
+      // Distances calculées sur le saut en courant : il faut viser et prendre de l'élan, avec de la marge.
       // Pieux « mous » (sombres, mousse) qui s'enfoncent, pieux « pourris » (pâles) qui cassent : objets à part (activities.js).
       const ponton = new Placer(B, x + r * 0.92, 0, z, 1);
       ponton.box(-0.6, 0.05, -0.2, 0.6, 0.25, 2.2, 'oldWood'); ponton.colliderFromLocal(-0.6, 0, -0.2, 0.6, 0.25, 2.2);
@@ -1011,34 +1012,34 @@ function buildOutdoor(B, layout, world, rng) {
       const piles = [], dyn = [];
       let px = start.x, pz = start.z, ph = 0.25;
       let ang = Math.atan2(pz - z, px - x), rad = Math.hypot(px - x, pz - z) - 0.6;
-      const reach = (dh) => 4.2 * (4.6 + Math.sqrt(Math.max(0, 21.16 - 40 * dh))) / 20 + 0.3;   // saut en courant (player.js)
+      const reach = (dh) => 4.2 * (JUMP + Math.sqrt(Math.max(0, JUMP * JUMP - 40 * dh))) / 20 + 0.3;   // saut en courant (player.js)
       const steps = rng.int(13, 16);
       let checkpoint = null;
       for (let k = 0; k < steps; k++) {
         const nh = Math.min(1.6, Math.max(0.3, ph + rng.range(-0.3, 0.32)));
-        const d = reach(nh - ph) * rng.range(0.72, 0.9);
+        const d = reach(nh - ph) * rng.range(0.52, 0.66);
         rad = Math.max(2.3, rad - (r - 2.3) / steps);           // la spirale se resserre vers le radeau
         ang += d / rad;
         const nx = x + Math.cos(ang) * rad, nz = z + Math.sin(ang) * rad;
         px = nx; pz = nz; ph = nh;
-        const rr = k === 7 ? 0.55 : rng.range(0.19, 0.25);
+        const rr = k === 7 ? 0.7 : rng.range(0.32, 0.4);
         const type = k === 7 || k < 2 ? 'solid' : rng.next() < 0.22 ? 'sink' : rng.next() < 0.25 ? 'rot' : 'solid';
         if (k === 7) {   // un rocher plat à mi-chemin : on y reprend si on tombe ensuite
-          new Placer(B, px, 0, pz, 0, rng.range(0, 3)).cyl(0, -0.3, 0, rr, ph + 0.3, 'stoneWall', 7, rr * 0.8);
-          B.collider([px - rr * 0.7, -1, pz - rr * 0.7], [px + rr * 0.7, ph, pz + rr * 0.7]);
+          new Placer(B, px, 0, pz, 0, rng.range(0, 3)).cyl(0, -0.3, 0, rr, ph + 0.3, 'stoneWall', 7, rr * 0.85);
+          B.collider([px - rr * 0.8, -1, pz - rr * 0.8], [px + rr * 0.8, ph, pz + rr * 0.8]);
           checkpoint = new THREE.Vector3(px, ph, pz);
         } else if (type === 'solid') {
-          new Placer(B, px, 0, pz, 0, rng.range(0, 3)).cyl(0, -0.3, 0, rr, ph + 0.3, 'oldWood', 7, rr * 0.9);
-          B.collider([px - rr * 0.8, -1, pz - rr * 0.8], [px + rr * 0.8, ph, pz + rr * 0.8]);
+          new Placer(B, px, 0, pz, 0, rng.range(0, 3)).cyl(0, -0.3, 0, rr, ph + 0.3, 'oldWood', 7, rr * 0.95);
+          B.collider([px - rr, -1, pz - rr], [px + rr, ph, pz + rr]);
         } else {
-          B.collider([px - rr * 0.8, -1, pz - rr * 0.8], [px + rr * 0.8, ph, pz + rr * 0.8]);
+          B.collider([px - rr, -1, pz - rr], [px + rr, ph, pz + rr]);
           dyn.push({ type, x: px, z: pz, h: ph, r: rr, box: B.colliders[B.colliders.length - 1] });
         }
         piles.push({ x: px, z: pz, h: ph });
       }
       // dernier saut jusqu'au radeau : on le place à portée du dernier pieu
       const lastA = Math.atan2(pz - z, px - x);
-      const raftDist = Math.max(0, Math.hypot(px - x, pz - z) - 1.0 - reach(0.3) * 0.75);
+      const raftDist = Math.max(0, Math.hypot(px - x, pz - z) - 1.0 - reach(0.3) * 0.6);
       const rx = x + Math.cos(lastA) * raftDist, rz = z + Math.sin(lastA) * raftDist;
       x = rx; z = rz;
       // le radeau au centre, plus haut, avec la caisse du noyé
@@ -1049,8 +1050,7 @@ function buildOutdoor(B, layout, world, rng) {
       B.collider([x - 1.0, -1, z - 1.0], [x + 1.0, raftH, z + 1.0]);
       place('chest', x, z, 0, label, raftH);
       world.searchables[world.searchables.length - 1].loot = ['meatBig', 'meatBig', 'jar', rng.pick(['eye', 'sack', 'adrenaline'])];
-      const pond = ponton.point(-r * 0.92, 0, 0);   // centre de l'eau (le radeau a pu bouger)
-      world.activities.push({ kind: 'water', name: 'Étang noir', pos: new THREE.Vector3(pond.x, 0, pond.z), r: r * 0.97, respawn: new THREE.Vector3(start.x, 0.25, start.z), checkpoint, piles, dyn });
+      world.activities.push({ kind: 'water', name: 'Étang noir', pos: new THREE.Vector3(cx, 0, cz), r, raft: new THREE.Vector3(x, raftH, z), respawn: new THREE.Vector3(start.x, 0.25, start.z), checkpoint, piles, dyn });
       const m = ponton.point(0, 0.25, 0.6); meat(m.x, m.y, m.z, label);
       return r;
     },
@@ -1259,7 +1259,8 @@ function buildCages(B, layout, world, rng) {
   world.cages = [];
   const manor = layout.buildings[0];
   const H = 0.7;   // demi-côté
-  const free = (x, y, z) => !B.colliders.some((c) => c.max.x > x - H - 0.5 && c.min.x < x + H + 0.5 && c.max.z > z - H - 0.5 && c.min.z < z + H + 0.5 && c.max.y > y + 0.05 && c.min.y < y + 2.2);
+  const ponds = world.activities.filter((a) => a.kind === 'water');   // jamais de cage dans l'étang
+  const free = (x, y, z) => !ponds.some((w) => Math.hypot(x - w.pos.x, z - w.pos.z) < w.r + 2) && !B.colliders.some((c) => c.max.x > x - H - 0.5 && c.min.x < x + H + 0.5 && c.max.z > z - H - 0.5 && c.min.z < z + H + 0.5 && c.max.y > y + 0.05 && c.min.y < y + 2.2);
   const far = (x, z) => world.cages.every((c) => Math.hypot(c.pos.x - x, c.pos.z - z) > 6);
   function placeCage(x, y, z, name, light = true) {
     const P = new Placer(B, x, y, z, 0);

@@ -65,6 +65,7 @@ export function createGodMode(g) {
     <div class="row">Épreuves des lieux : <button data-c="trialNext">Épreuve suivante</button><button data-c="trialWin">Réussir l'épreuve en cours</button><button data-c="trialFail">Rater l'épreuve en cours (révèle)</button></div>
     <div class="row">Chat de proximité : <button data-c="echo">Écho de ma voix (5 m devant moi)</button> <small>parlez, tournez autour, passez derrière un mur</small></div>
     <div class="row">Équilibrage : <button data-c="hatch">Ouvrir la trappe</button><button data-c="mouths">Changer les bouches d'ombre</button><button data-c="pallet">Aller au volet le plus proche</button></div>
+    <div class="row">Passages : <button data-c="goChimney">Aller à une cheminée</button><button data-c="goPond">Aller à l'étang</button><button data-c="goWindow">Aller à une fenêtre</button><button data-c="trapOff">Désarmer un piège devant moi</button><button data-c="shutter">Volet tombé devant moi</button></div>
     <div class="row">Mode exorciste : <button data-c="downAll">Mettre la secte à terre</button><button data-c="bringBots">Amener la secte</button><button data-c="resetCd">Recharger mes pouvoirs</button></div>
     <div class="row">Divers :<button data-c="games">Remettre les mini-jeux</button><button data-c="sense">Recharger « sentir »</button></div>
     <div class="row toggles">
@@ -98,6 +99,7 @@ export function createGodMode(g) {
     if (!c || !g.game) return;
     const [k, v] = c.split(':'), C = g.game.cheat;
     if (k === 'echo') { g.echo?.().then((m) => { e.target.textContent = m === 'écho actif' ? "Couper l'écho" : 'Écho de ma voix (5 m devant moi)'; if (m && m !== 'écho actif' && m !== 'écho coupé') e.target.textContent += ` (${m})`; }); return; }
+    if (['goChimney', 'goPond', 'goWindow', 'trapOff', 'shutter'].includes(k)) C[k]?.();
     if (k === 'skip') C.skip(+v);
     if (k === 'time') C.setTime(+v);
     if (k === 'add') C.addPortions(+v);
@@ -186,8 +188,6 @@ export function createGodMode(g) {
 
   // ---------------------------------------------------------- options
   const hemi = scene.children.find((c) => c.isHemisphereLight);
-  const hemiBase = hemi?.intensity ?? 0.06;
-  const fogBase = scene.fog.density;
   let meatMesh = null;
   const fullLight = new THREE.AmbientLight(0xffffff, 6);
   fullLight.visible = false;
@@ -195,8 +195,9 @@ export function createGodMode(g) {
   function apply() {
     fullLight.visible = opts.fullbright;
     const exo = document.body.classList.contains('exo');   // l'exorciste voit mieux (rules.js → EXO_VISION)
-    if (hemi) hemi.intensity = exo ? R.EXO_VISION.ambient : hemiBase;
-    scene.fog.density = opts.fog ? (exo ? R.EXO_VISION.fog : fogBase) : 0.0005;
+    const V = exo ? R.EXO_VISION : R.CULT_VISION;
+    if (hemi) hemi.intensity = V.ambient;
+    scene.fog.density = opts.fog ? V.fog : 0.0005;
     g.vhs.enabled = opts.vhs;
     g.torch.flicker = opts.torchFlicker;
     if (opts.meat && !meatMesh) {

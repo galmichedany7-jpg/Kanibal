@@ -7,7 +7,8 @@ const STAND_H = 1.7, CROUCH_H = 1.05;
 const STAND_EYE = 1.58, CROUCH_EYE = 0.95;
 export const SPEED = { walk: 2.4, run: 4.2, crouch: 1.2 };
 const GRAVITY = 20;
-const JUMP = 4.6;           // vitesse de saut (≈ 0,5 m)
+export const JUMP = 5.8;    // vitesse de saut (≈ 0,84 m)
+const CLIMB = { min: 0.45, max: 1.55 };   // hauteur des obstacles qu'on escalade (Espace face à une caisse, un muret, une table…)
 const EPS = 1e-4;
 
 // Grille de recherche : on ne teste que les obstacles proches du joueur
@@ -65,7 +66,14 @@ export class Player {
     this.speedMul = 1;      // ralenti quand on porte un gros morceau
     this.canRun = true;     // plus de sprint après le sacrifice d'une jambe
     this.prone = false;     // à terre (multijoueur) : caméra au ras du sol
-    this.canJump = true;    // l'exorciste ne saute pas (il fait le tour des murets)
+    this.canJump = true;    // l'exorciste ne saute pas avec un corps sur l'épaule
+    this.slim = true;       // passe accroupi au-dessus d'un obstacle (pas l'exorciste : les fenêtres lui restent fermées)
+    this.move = null;       // geste en cours : escalade, passage de fenêtre (startMove)
+    this.air = 0;           // temps passé en l'air
+    this.wade = 0;          // profondeur d'eau sous les pieds (étang : activities.js)
+    this.sink = 0;          // enfoncement lissé dans l'eau
+    this.kick = 0;          // secousse de caméra (saut, réception)
+    this.onJump = null; this.onClimb = null;
     this.running = false;
     this.stamina = 1;       // endurance (rules.js → STAMINA) : seulement quand staminaCfg est donné (la secte)
     this.staminaCfg = null;
@@ -125,7 +133,9 @@ export class Player {
   }
 
   update(dt, input) {
-    if (this.mode !== 'normal') { this.updateFly(dt, input); return; }
+    if (this.mode !== 'normal') { this.move = null; this.updateFly(dt, input); return; }
+    this.sink += (this.wade - this.sink) * Math.min(1, dt * 7);
+    if (this.move) { this.updateMove(dt); this.jumpHeld = input.down('Space'); return; }
     // ---- accroupi (il faut de la place pour se relever)
     const wantCrouch = input.down('ControlLeft') || input.down('KeyC');
     if (wantCrouch && !this.crouching) { this.crouching = true; this.height = CROUCH_H; }
@@ -147,7 +157,7 @@ export class Player {
       else if ((this.restT -= dt) <= 0) this.stamina = Math.min(1, this.stamina + dt / S.regen);
       if (this.tired && this.stamina >= S.minToRun) this.tired = false;
     }
-    const speed = (this.crouching ? SPEED.crouch : this.running ? SPEED.run : SPEED.walk) * this.speedMul;
+    const speed = (this.crouching ? SPEED.crouch : this.running ? SPEED.run : SPEED.walk) * this.speedMul * (1 - 0.55 * Math.min(1, this.sink / 0.6));
     let tx = 0, tz = 0;
     if (len > 0) {
       fx /= len; fz /= len;
@@ -178,10 +188,14 @@ export class Player {
       if (floor > -Infinity) { this.pos.y = floor; this.vy = 0; } else { this.grounded = false; this.fallStart = this.pos.y; }
     }
     // ---- saut
-    if (this.canJump && this.grounded && !this.crouching && input.down('Space') && !this.jumpHeld && this.freeAt(this.pos.clone().setY(this.pos.y + 0.3), this.height)) {
-      this.vy = JUMP; this.grounded = false; this.fallStart = this.pos.y;
-    }
+    const press = input.down('Space') && !this.jumpHeld;
     this.jumpHeld = input.down('Space');
+    if (press && this.canJump && this.speedMul > 0 && !this.prone && this.sink < 0.45) {
+      if (this.air < 0.45 && this.tryClimb()) return;
+      if (this.grounded && !this.crouching && this.freeAt(this.pos.clone().setY(this.pos.y + 0.3), this.height)) {
+        this.vy = JUMP; this.grounded = false; this.fallStart = this.pos.y; this.kick = -0.5; this.onJump?.();
+      }
+    }
     if (!this.grounded) {
       this.vy -= GRAVITY * dt;
       this.pos.y += this.vy * dt;
@@ -191,6 +205,7 @@ export class Player {
         if (this.vy <= 0) {
           this.pos.y = c.max.y; this.vy = 0; this.grounded = true;
           const drop = this.fallStart - this.pos.y;
+          this.kick = Math.max(this.kick, Math.min(1, 0.45 + drop * 0.5));
           if (drop > -0.2) this.onLand?.(Math.min(1, 0.35 + drop * 0.4));
           if (drop > 0.5) this.onFall?.(drop);   // chute (v0.8) : jambe cassée au-delà de rules FALL.leg
         }
@@ -199,6 +214,8 @@ export class Player {
       }
       if (this.pos.y < -20) { this.pos.copy(this.spawnPos); this.vy = 0; }
     }
+
+    this.air = this.grounded ? 0 : this.air + dt;
 
     // ---- pas
     if (this.grounded && this.speed > 0.3) {
@@ -210,6 +227,59 @@ export class Player {
       }
     }
     this.applyCamera(dt);
+  }
+
+  // Ce que les autres voient de nous : saut, escalade, passage de fenêtre
+  get anim() { return this.move ? this.move.kind : this.air > 0.06 && this.mode === 'normal' ? 'jump' : null; }
+
+  // Geste imposé d'un point à un autre (les touches sont ignorées jusqu'au bout)
+  startMove({ to, dur, kind, arc = 0, eye = STAND_EYE, crouch = false }, onDone) {
+    this.move = { from: this.pos.clone(), to: to.clone(), t: 0, dur, kind, arc, eye, crouch, onDone };
+    this.vel.set(0, 0); this.vy = 0; this.speed = 0; this.running = false;
+  }
+
+  updateMove(dt) {
+    const m = this.move;
+    m.t += dt;
+    const k = Math.min(1, m.t / m.dur), ez = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+    // escalade : on se hisse d'abord, on avance ensuite ; fenêtre : une enjambée
+    const f = m.kind === 'climb' ? ez((k - 0.4) / 0.6) : ez(k), h = m.kind === 'climb' ? ez(k / 0.7) : ez(k);
+    this.pos.set(m.from.x + (m.to.x - m.from.x) * f, m.from.y + (m.to.y - m.from.y) * h + Math.sin(k * Math.PI) * m.arc, m.from.z + (m.to.z - m.from.z) * f);
+    m.k = k;
+    if (k >= 1) {
+      this.move = null; this.pos.copy(m.to); this.fallStart = this.pos.y; this.grounded = false; this.air = 0; this.kick = 0.4;
+      this.crouching = m.crouch; this.height = m.crouch ? CROUCH_H : STAND_H;
+      m.onDone?.();
+    }
+    this.applyCamera(dt);
+  }
+
+  // Espace face à un obstacle : le plus haut dessus accessible devant soi, sinon on saute normalement
+  tryClimb() {
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), y0 = this.pos.y;
+    for (const d of [0.42, 0.55, 0.7]) {
+      const px = this.pos.x + fx * d, pz = this.pos.z + fz * d;
+      this.box.min.set(px - 0.04, y0 + 0.1, pz - 0.04); this.box.max.set(px + 0.04, y0 + CLIMB.max, pz + 0.04);
+      const limit = (this.grounded ? y0 : Math.min(y0, this.fallStart)) + CLIMB.max;   // un saut n'allonge pas les bras
+      let top = -Infinity;
+      for (const c of this.grid.query(this.box)) if (!c.noClimb && this.overlaps(c)) top = Math.max(top, c.max.y);
+      const rise = top - y0;
+      if (rise < CLIMB.min || top > limit) continue;
+      if (!this.freeAt(this.pos.clone().setY(top + EPS), CROUCH_H)) continue;     // plafond trop bas au-dessus de nous
+      for (const e of [0.3, 0.15, 0]) {
+        const to = new THREE.Vector3(px + fx * e, top + EPS * 2, pz + fz * e);
+        this.box.min.set(to.x - 0.1, top - 0.2, to.z - 0.1); this.box.max.set(to.x + 0.1, top, to.z + 0.1);
+        let held = false;
+        for (const c of this.grid.query(this.box)) if (this.overlaps(c)) { held = true; break; }
+        if (!held) continue;
+        const stand = this.freeAt(to, STAND_H);
+        if (!stand && !(this.slim && this.freeAt(to, CROUCH_H))) continue;
+        this.startMove({ to, dur: 0.5 + rise * 0.3, kind: 'climb', crouch: !stand, eye: stand ? 1.15 : CROUCH_EYE });
+        this.onClimb?.(rise);
+        return true;
+      }
+    }
+    return false;
   }
 
   // Mode dieu : vol libre dans la direction du regard (Espace monte, Ctrl descend, Maj accélère)
@@ -261,15 +331,15 @@ export class Player {
 
   teleport(p, yaw = this.yaw) {
     this.pos.copy(this.mode === 'noclip' ? p : this.findFree(p));
-    this.yaw = yaw; this.vy = 0; this.vel.set(0, 0);
+    this.yaw = yaw; this.vy = 0; this.vel.set(0, 0); this.move = null; this.air = 0;
     this.grounded = false; this.fallStart = this.pos.y;
     this.camY = this.pos.y + this.eye;
   }
 
   applyCamera(dt) {
-    const targetEye = this.prone ? 0.35 : this.crouching ? CROUCH_EYE : STAND_EYE;
+    const targetEye = this.prone ? 0.35 : this.move ? this.move.eye : this.crouching ? CROUCH_EYE : STAND_EYE;
     this.eye += (targetEye - this.eye) * Math.min(1, dt * 10);
-    const want = this.pos.y + this.eye;
+    const want = this.pos.y + this.eye - this.sink;
     // lissage : les marches ne secouent pas la caméra
     this.camY += (want - this.camY) * Math.min(1, dt * 14);
     if (Math.abs(want - this.camY) > 1.2) this.camY = want;
@@ -280,9 +350,14 @@ export class Player {
     const bobY = Math.abs(Math.sin(this.bob)) * amp - amp * 0.5;
     const bobX = Math.cos(this.bob) * amp * 0.5;
 
+    // gestes : la tête plonge au saut et à la réception, roule un peu en grimpant
+    this.kick *= Math.exp(-dt * 8);
+    const mk = this.move ? Math.sin((this.move.k || 0) * Math.PI) : 0;
+    const dip = this.kick * 0.09, tilt = this.move?.kind === 'vault' ? 0.13 : 0.06;
+
     const cam = this.camera;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-    cam.position.set(this.pos.x + c * bobX, this.camY + bobY, this.pos.z - s * bobX);
-    cam.rotation.set(this.pitch, this.yaw, -bobX * 0.4);
+    cam.position.set(this.pos.x + c * bobX, this.camY + bobY - dip, this.pos.z - s * bobX);
+    cam.rotation.set(this.pitch - dip * 0.5 - mk * 0.1, this.yaw, -bobX * 0.4 + mk * tilt);
   }
 }

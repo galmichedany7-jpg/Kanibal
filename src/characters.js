@@ -17,7 +17,7 @@ export const CHARACTERS = {
   exorciste: { file: 'exorciste', name: "L'exorciste", height: 1.84, rot: 0, arm: 0.1, twist: 0 },
   secte: { file: 'secte', name: 'Membre de la secte', height: 1.76, rot: 0, arm: 0.16, twist: 0.75 },
 };
-export const MODES = ['stand', 'down', 'caged', 'carried', 'stunned', 'bless', 'feed', 'aim'];
+export const MODES = ['stand', 'down', 'caged', 'carried', 'stunned', 'bless', 'feed', 'aim', 'jump', 'climb', 'vault'];
 
 const WALK = { cycle: 1.45, thigh: 0.42, knee: 0.85, arm: 0.34, elbow: 0.3, bob: 0.028, lean: 0.03 };
 const RUN = { cycle: 2.5, thigh: 0.78, knee: 1.35, arm: 0.75, elbow: 1.25, bob: 0.06, lean: 0.26 };
@@ -42,6 +42,12 @@ const POSES = {
   // crucifix brandi, prêt à frapper
   aim: { chest: [0, 0.3, 0], upperarmR: [-2.25, 0, -0.15], forearmR: [-0.75], upperarmL: [-0.8, 0, 0.1], forearmL: [-0.8], spine: [-0.08] },
   crouch: { body: [-0.33, -0.04, 0], spine: [0.38], chest: [0.16], neck: [-0.2], head: [-0.26], thighL: [-1.25], thighR: [-0.85], shinL: [1.65], shinR: [1.55], footL: [-0.4], footR: [-0.6], upperarmL: [-0.45], upperarmR: [-0.4], forearmL: [-0.85], forearmR: [-0.8], hemFL: [0.75], hemFR: [0.6], hemBL: [0.5], hemBR: [0.7] },
+  // saut : genoux remontés, bras lancés vers le haut
+  jump: { body: [0.04, 0, 0.1], spine: [0.16], chest: [-0.1], head: [-0.12], thighL: [-1.15, 0, 0.05], thighR: [-0.35, 0, -0.05], shinL: [1.35], shinR: [0.95], footL: [0.35], footR: [0.6], upperarmL: [-1.5, 0, 0.45], upperarmR: [-1.15, 0, -0.5], forearmL: [-0.6], forearmR: [-0.75] },
+  // escalade : mains à plat sur le rebord, un genou qui monte
+  climb: { body: [-0.12, 0.05, 0.38], spine: [0.3], chest: [0.18], neck: [-0.3], head: [-0.3], thighL: [-1.75, 0, 0.2], thighR: [-0.1], shinL: [1.75], shinR: [0.5], footR: [0.5], upperarmL: [-1.35, 0, 0.18], upperarmR: [-1.35, 0, -0.18], forearmL: [-0.35], forearmR: [-0.35] },
+  // fenêtre : ramassé en boule, une main sur l'appui, une jambe passée devant
+  vault: { body: [-0.3, 0, 0.32], spine: [0.5], chest: [0.3], neck: [-0.25], head: [-0.2], thighL: [-1.95, 0, 0.12], thighR: [-0.95, 0, -0.3], shinL: [1.3], shinR: [1.7], footL: [0.2], footR: [0.5], upperarmL: [-0.75, 0, 0.3], upperarmR: [-1.0, 0, -0.45], forearmL: [-0.4], forearmR: [-0.3] },
   carry: { chest: [0, -0.08, -0.06], upperarmR: [-1.35, 0, -0.35], forearmR: [-1.75], spine: [0.1] },
 };
 
@@ -193,14 +199,15 @@ export async function loadCharacter(kind) {
       }
 
       // ---- application : pose lissée + mouvements rapides, dans le repère du personnage
-      const r = ease(9);
+      const quickPose = S.mode === 'jump' || S.mode === 'climb' || S.mode === 'vault';
+      const r = ease(quickPose ? 16 : 9);
       for (const n of names) {
         const b = bones[n], f = fast[n];
         for (let i = 0; i < 3; i++) b.cur[i] += (b.tgt[i] - b.cur[i]) * r;
         q.setFromEuler(e.set(b.cur[0] + (f ? f[0] : 0), b.cur[1] + (f ? f[1] : 0), b.cur[2] + (f ? f[2] : 0), 'ZYX'));
         b.bone.quaternion.copy(b.rest).multiply(b.inv).multiply(q).multiply(b.world);
       }
-      for (let i = 0; i < 3; i++) bodyCur[i] += (bodyTgt[i] - bodyCur[i]) * ease(7);
+      for (let i = 0; i < 3; i++) bodyCur[i] += (bodyTgt[i] - bodyCur[i]) * ease(quickPose ? 14 : 7);
       tilt.position.set(0, bodyCur[0] + bob, bodyCur[1]);
       tilt.rotation.x = bodyCur[2];
     },

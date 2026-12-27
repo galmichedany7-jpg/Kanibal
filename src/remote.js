@@ -10,14 +10,15 @@ const DELAY = 120;            // ms d'affichage en retard (interpolation)
 const STATES = ['free', 'down', 'carried', 'caged', 'hidden', 'dead', 'escaped'];
 export const stateCode = (s) => Math.max(0, STATES.indexOf(s));
 
+const ANIMS = { jump: 1, climb: 2, vault: 3 }, ANIM_NAME = [null, 'jump', 'climb', 'vault'];
 // instantané du joueur local (ce que les autres reçoivent)
 export function snapshot(net, player, extra = {}) {
   const p = player.pos;
   return {
     t: 's', ts: Math.round(net.now()),
-    p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)],
+    p: [+p.x.toFixed(2), +(p.y - (player.sink || 0)).toFixed(2), +p.z.toFixed(2)],
     y: +player.yaw.toFixed(3), pi: +player.pitch.toFixed(2),
-    sp: +(player.speed || 0).toFixed(2), cr: player.crouching ? 1 : 0,
+    sp: +(player.speed || 0).toFixed(2), cr: player.crouching ? 1 : 0, ...(ANIMS[player.anim] ? { an: ANIMS[player.anim] } : {}),
     vr: player.voice?.range || 0, vl: +(player.voice?.level || 0).toFixed(2),
     ...extra,
   };
@@ -95,7 +96,7 @@ class Remote {
       if (this.hitSeen !== this.extra.hn && this.extra.hn != null) { if (this.hitSeen != null && this.extra.hn > this.hitSeen) m.play('hit'); this.hitSeen = this.extra.hn; }
       if (this.swingSeen !== this.extra.sw && this.extra.sw != null) { if (this.swingSeen != null) m.play('swing'); this.swingSeen = this.extra.sw; }
       m.set({
-        mode: ['down', 'caged', 'carried'].includes(this.state) ? this.state : this.blessing ? 'bless' : 'stand',
+        mode: ['down', 'caged', 'carried'].includes(this.state) ? this.state : this.blessing ? 'bless' : ANIM_NAME[this.extra.an || 0] || 'stand',
         crouch: this.crouch, pitch: this.pitch, torch: this.torch, carry: !!this.carry, limp: this.injuries.leg,
       });
       m.update(t, dt, this.speed);

@@ -32,7 +32,7 @@ export function renderIcon(obj) {
   } catch { return null; }
 }
 
-export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
+export function createGameUI({ onClose, onSacrifice, onBag = () => {}, onPick = () => {}, itemName, itemIcon }) {
   const hud = document.getElementById('hud');
   const mk = (tag, id, parent = document.body, cls) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; parent.appendChild(e); return e; };
 
@@ -46,12 +46,22 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
   // barre d'inventaire
   const bar = mk('div', 'inv', hud);
   const panel = mk('div', 'panel', document.body, 'screen-ui'); panel.hidden = true;
-  panel.innerHTML = '<h3></h3><div class="grid"></div><p class="hint"></p>';
+  panel.innerHTML = '<h3></h3><div class="grid"></div><p class="desc"></p><p class="hint"></p>';
   const sac = mk('div', 'sacrifice', document.body, 'screen-ui'); sac.hidden = true;
   const ghost = mk('div', 'drag-ghost'); ghost.hidden = true;
 
   let inv = null, cont = null, sel = 0, mode = null;   // mode : null | 'search' | 'sacrifice'
 
+  const desc = (it) => (it ? keys(R.ITEMS[it.id].desc || '') : '');
+  const bagEl = mk('div', 'bag', document.body, 'screen-ui'); bagEl.hidden = true;
+  function drawBag() {
+    const it = inv[sel], D = it && R.ITEMS[it.id], pic = it && itemIcon(it);
+    const total = inv.reduce((n, x) => n + (x ? R.ITEMS[x.id].portions || 0 : 0), 0);
+    bagEl.innerHTML = `<h3>Votre sac</h3><div class="bagrow"><div class="pic">${pic ? `<img src="${pic}" draggable="false">` : ''}</div><div class="txt">`
+      + (it ? `<b>${itemName(it)}</b><p>${desc(it)}</p><div class="acts">${D.use ? '<button data-a="use">Utiliser</button>' : ''}<button data-a="drop">Lâcher</button></div>` : '<b>Case vide</b><p>Cliquez sur un objet pour savoir à quoi il sert.</p>')
+      + `</div></div><p class="hint">${total ? `Viande portée : ${total} portion${total > 1 ? 's' : ''} · ` : ''}Glisser : ranger · double clic : utiliser · Tab ou Échap : fermer</p>`;
+  }
+  bagEl.addEventListener('click', (e) => { const a = e.target.closest('button')?.dataset.a; if (a) onBag(a); });
   const slotHTML = (it, i, where, selected) => {
     const img = it ? itemIcon(it) : null;
     return `<div class="slot${selected ? ' sel' : ''}${it ? ' full' : ''}" data-w="${where}" data-i="${i}" title="${it ? itemName(it) : ''}">`
@@ -62,13 +72,14 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
   function draw() {
     if (!inv) return;
     bar.innerHTML = inv.map((it, i) => slotHTML(it, i, 'inv', i === sel)).join('')
-      + `<div class="label">${inv[sel] ? keys(itemName(inv[sel])) + (R.ITEMS[inv[sel].id].use ? ' <kbd>Clic</kbd> utiliser' : ' <kbd>G</kbd> lâcher') : ''}</div>`;
-    bar.classList.toggle('open', mode === 'search');
+      + `<div class="label">${inv[sel] ? keys(itemName(inv[sel])) + (R.ITEMS[inv[sel].id].use ? ' <kbd>Clic</kbd> utiliser' : ' <kbd>G</kbd> lâcher') + `<small>${desc(inv[sel])}</small>` : ''}</div>`;
+    bar.classList.toggle('open', mode === 'search' || mode === 'bag');
+    if (mode === 'bag') drawBag();
     if (mode === 'search' && cont) panel.querySelector('.grid').innerHTML = cont.items.map((it, i) => slotHTML(it, i, 'cont')).join('');
   }
 
   // ------------------------------------------------------------------ déplacer les objets
-  const listFor = (w) => (w === 'inv' ? inv : cont.items);
+  const listFor = (w) => (w === 'inv' ? inv : cont?.items || []);
   function move(fw, fi, tw, ti) {
     const a = listFor(fw), b = listFor(tw);
     if (a === b && fi === ti) return;
@@ -92,13 +103,14 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
   let drag = null;
   const slotAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.slot');
   document.addEventListener('pointerdown', (e) => {
-    if (mode !== 'search') return;
+    if (mode !== 'search' && mode !== 'bag') return;
     const s = e.target.closest?.('.slot');
     if (!s) return;
+    if (mode === 'bag') onPick(+s.dataset.i);
     const w = s.dataset.w, i = +s.dataset.i, it = listFor(w)[i];
     if (!it) return;
     e.preventDefault();
-    if (e.ctrlKey || e.metaKey) { quick(w, i); return; }
+    if ((e.ctrlKey || e.metaKey) && mode === 'search') { quick(w, i); return; }
     drag = { w, i };
     ghost.innerHTML = s.innerHTML; ghost.hidden = false;
     ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
@@ -114,8 +126,15 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
     if (!drag) return;
     ghost.hidden = true;
     const s = slotAt(e.clientX, e.clientY);
-    if (s) move(drag.w, drag.i, s.dataset.w, +s.dataset.i);
+    if (s) { move(drag.w, drag.i, s.dataset.w, +s.dataset.i); if (mode === 'bag') onPick(+s.dataset.i); }
     drag = null; draw();
+  });
+  document.addEventListener('dblclick', (e) => { if (mode === 'bag' && e.target.closest?.('.slot.full')) onBag('use'); });
+  // fouille : le descriptif de l'objet survolé
+  document.addEventListener('pointerover', (e) => {
+    if (mode !== 'search') return;
+    const s = e.target.closest?.('.slot'), it = s && listFor(s.dataset.w)[+s.dataset.i], d = panel.querySelector('.desc');
+    d.innerHTML = it ? `<b>${itemName(it)}</b> ${desc(it)}` : '';
   });
   panel.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -139,8 +158,10 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
       panel.querySelector('h3').textContent = title;
       const h = panel.querySelector('.hint');
       h.textContent = h.dataset.base = 'Ctrl + clic : prendre ou reposer · glisser : choisir la case · E ou Échap : fermer';
+      panel.querySelector('.desc').innerHTML = '';
       panel.hidden = false; draw();
     },
+    openBag() { mode = 'bag'; bagEl.hidden = false; draw(); },
     openSacrifice(parts) {
       mode = 'sacrifice';
       sac.innerHTML = '<h3>Donner une partie de soi</h3><p class="hint">Une partie donnée ne se récupère jamais.</p>'
@@ -148,7 +169,7 @@ export function createGameUI({ onClose, onSacrifice, itemName, itemIcon }) {
         + '<button class="cancel">Renoncer (Échap)</button>';
       sac.hidden = false;
     },
-    close() { mode = null; cont = null; panel.hidden = true; sac.hidden = true; ghost.hidden = true; drag = null; draw(); },
+    close() { mode = null; cont = null; panel.hidden = true; bagEl.hidden = true; sac.hidden = true; ghost.hidden = true; drag = null; draw(); },
     banner(title, sub, dur = 6) {
       tier.querySelector('h2').textContent = title;
       tier.querySelector('p').textContent = sub;

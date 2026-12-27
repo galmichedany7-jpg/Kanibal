@@ -12,6 +12,7 @@ import { loadCharacter } from './characters.js';
 import { createHunter } from './hunter.js';
 import { createMouths } from './mouths.js';
 import { createPallets } from './pallets.js';
+import { createChimneys } from './chimney.js';
 import { createHatch } from './hatch.js';
 import { applyLook, DEFAULT_LOOK } from './cosmetics.js';
 import { loadModel as loadProp, hasModel as hasProp } from './models.js';
@@ -50,6 +51,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     itemName,
     itemIcon: (it) => iconCache[it.id === 'junk' ? 'junk' : it.id] ?? null,
     onClose: () => closeUI(),
+    onPick: (i) => { if (i < g.inv.length) select(i); },
+    onBag: (a) => { if (a === 'drop') { dropSelected(); return; } if (g.inv[g.sel] && DEF(g.inv[g.sel]).use) { closeUI(); useSelected(); } },
     onSacrifice: (part) => sacrifice(part),
   });
   const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
@@ -135,6 +138,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
   const mouths = createMouths({ world, scene, rng: rng.fork(55), remote: !!net });   // bouches d'ombre (EQUILIBRAGE.md §1)
   const hatch = nav && difficulty !== 'paisible' ? createHatch({ scene, nav, sound, rng: rng.fork(88) }) : null;
   const pallets = createPallets({ world, scene, grid: grid || player.grid, rng: rng.fork(66) });   // volets (EQUILIBRAGE.md §4)
+  const chimneys = createChimneys({ world, scene });   // passages secrets
   const okSpot = (s) => !tub || Math.hypot(s.x - tub.x, s.z - tub.z) > R.MEAT.minDistFromTub;
   let dropSeq = 0; const dropTag = Date.now().toString(36).slice(-4);   // page rechargée : pas deux fois le même identifiant
   // nid : identifiant réseau du morceau (multijoueur). Un objet posé ici est annoncé aux autres joueurs.
@@ -188,17 +192,18 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
   function give(it) {
     const i = g.inv[g.sel] ? free() : g.sel;
     if (i < 0) return false;
+    if (i === g.sel) g.stowed = false;
     g.inv[i] = it; changed(); return true;
   }
   function changed() { ui.setInventory(g.inv); ui.select(g.sel); refreshHeld(); speed(); }
-  function select(i) { g.sel = (i + g.inv.length) % g.inv.length; ui.select(g.sel); refreshHeld(); }
+  function select(i) { g.stowed = false; g.sel = (i + g.inv.length) % g.inv.length; ui.select(g.sel); refreshHeld(); }
 
   // objet de la case choisie, tenu en main (en bas à droite de l'écran)
   if (!camera.parent) scene.add(camera);
   let held = new THREE.Group(), heldId = null;
   camera.add(held);
   function refreshHeld() {
-    const it = g.inv[g.sel], id = it ? it.id : null;
+    const it = g.stowed ? null : g.inv[g.sel], id = it ? it.id : null;
     if (id === heldId && held.userData.real === !!templates[id]) return;
     camera.remove(held);
     held = new THREE.Group(); heldId = id; held.userData.real = !!templates[id];
@@ -256,7 +261,10 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       sound.click(); consume(); toast(`Piège posé, armé dans ${R.FRIENDLY_FIRE.arm} s. Attention : il prend aussi la secte (vous compris).`, 3.5);
     } else if (use === 'sack') { consume(); for (let k = 0; k < R.EFFECTS.sack; k++) g.inv.push(null); changed(); sound.rummage(); toast('Le sac de jute pend à votre épaule : deux cases de plus.'); }
     else if (use === 'pendulum') { g.effects.pendulum = R.EFFECTS.pendulum.time; consume(); sound.chime(); toast('Le pendule tire vers la viande la plus proche.'); }
-    else if (use === 'watch' && net) toast('En ligne, la montre ne peut pas ralentir le temps de toute la partie.');
+    else if (use === 'watch' && net) {   // en ligne, l'horloge est au serveur : il rallonge la partie pour tous
+      if ((net.match?.watches || 0) >= R.EFFECTS.watchMax) { toast(`La montre reste muette : le temps a déjà été ralenti ${R.EFFECTS.watchMax} fois.`); return; }
+      net.send({ t: 'watch' }); consume(); sound.clockStrike(1, 0.5);
+    }
     else if (use === 'watch') { g.time += R.EFFECTS.watch; consume(); sound.clockStrike(1, 0.5); toast(`Le temps ralentit : +${R.EFFECTS.watch} s pour le rituel.`); }
     else if (use === 'lantern') {
       const at = player.pos.clone().add(new THREE.Vector3(-Math.sin(player.yaw) * 0.6, 0, -Math.cos(player.yaw) * 0.6));
@@ -356,6 +364,22 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       const sc2 = aim(a.pos, a.reach || R.REACH + 0.4);
       if (sc2 > 0) consider({ type: 'act', a, s: a.a, key: a.label + (a.idx ?? '') }, sc2 + 0.01);
     }
+    // cheminée : se glisser dans le conduit
+    { const c = chimneys.near(player.pos); if (c && camDir.dot(c.dir) < -0.2) consider({ type: 'act', key: 'chimney' + chimneys.list.indexOf(c) + (c.cool > 0), a: { pos: c.pos, hold: c.cool > 0 ? 0 : R.CHIMNEY.hold, label: c.cool > 0 ? `Le conduit est encore plein de suie (${Math.ceil(c.cool)} s)` : `Se glisser dans la cheminée (mène à : ${c.to.room})`, done: () => { if (c.cool <= 0) crawl(c); } } }, 0.6); }
+    // volet tombé : la secte peut le démonter
+    for (const p of pallets.list) {
+      if (p.state !== 'down' || Math.abs(player.pos.y - p.floor) > 1.2 || Math.hypot(player.pos.x - p.pos.x, player.pos.z - p.pos.z) > R.PALLET.reach) continue;
+      consider({ type: 'act', key: 'pb' + pallets.list.indexOf(p), a: { pos: p.pos, hold: R.PALLET.cultBreak, label: 'Arracher les planches du volet (bruyant)', tick: (h) => plankNoise(p, h), done: () => {
+        pallets.destroy(p); sound.slam(p.pos, 0.9); net?.event('palletBreak', { i: pallets.list.indexOf(p) }); hunter?.hear(p.pos.clone(), R.PALLET.cultNoise, 'volet'); toast('Le volet cède : la voie est libre.', 2);
+      } } }, 0.45);
+    }
+    // piège à loup refermé : le réarmer
+    for (const tr of world.traps || []) {
+      if (tr.armed || tr.pos.distanceTo(player.pos) > R.REACH) continue;
+      consider({ type: 'act', key: 'tr' + tr.pos.x.toFixed(1) + tr.pos.z.toFixed(1), a: { pos: tr.pos, hold: R.TRAP.rearm, label: 'Réarmer le piège à loup', done: () => {
+        armTrap(tr); net?.event('trapArm', { pos: P3(tr.pos) }); toast(`Le piège est tendu, armé dans ${R.FRIENDLY_FIRE.arm} s : écartez-vous.`, 2.5);
+      } } }, aim(tr.pos.clone().setY(tr.pos.y + 0.1), R.REACH) + 0.05);
+    }
     // multijoueur : relever un frère à terre, ouvrir la cage d'un frère
     if (remotes) for (const r of remotes.cult) {
       if (r.state === 'down' && r.pos.distanceTo(player.pos) < 1.8) consider({ type: 'revive', r, key: `rv${r.id}` }, 1.5);
@@ -373,6 +397,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     ui.openSearch(c, loose ? loose.title : R.SEARCHABLE[s.name].replace(/^./, (m) => m.toUpperCase()));
     g.ui = 'search'; unlock?.();
   }
+  function openBag() { ui.openBag(); g.ui = 'bag'; sound.rummage(); unlock?.(); }
   function closeUI() {
     if (!g.ui) return;
     if (net && openBox && g.ui === 'search') net.event('box', { i: boxIdx.get(openBox.s), items: openBox.items });   // ce qu'on a pris ou laissé
@@ -909,16 +934,13 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
   }
   g.lockpick = () => lockpick();   // pour les tests (console)
   function lockpick() {
-    const pick = hasLockpick();
-    acts.startTiming({
-      title: pick ? 'CROCHETER LA SERRURE (crochet de serrurier)' : 'CROCHETER LA SERRURE', hits: pick ? R.PRISON.lockpickHits : R.PRISON.lock.hits, speed: R.PRISON.lock.speed, zone: R.PRISON.lock.zone, speedUp: R.PRISON.lock.speedUp,
-      onMiss: () => { sound.slam(g.caged.lock, 0.4); hunter?.hear(g.caged.lock, R.HUNTER.noise.lockFail, 'serrure'); },
-      onDone: (ok) => {
-        if (!ok || !g.caged) return;
-        // seul et sans crochet de serrurier, la serrure ne cède pas toujours (EQUILIBRAGE.md §8)
-        if (!pick && Math.random() > R.PRISON.selfChance) { sound.slam(g.caged.lock, 0.5); toast('La serrure grince… mais tient bon. Recommencez.', 3); return; }
-        releaseCage('La serrure cède. Vous êtes libre : fuyez !');
-      },
+    const pick = hasLockpick(), C = pick ? R.PRISON.lockpick : R.PRISON.lock;
+    acts.startLock({
+      title: pick ? 'CROCHETER LA SERRURE (crochet de serrurier)' : 'CROCHETER LA SERRURE', ...C,
+      onTurn: (k) => sound.click(0.15 + k * 0.3),
+      onStage: () => { sound.click(); sound.creak(g.caged?.lock, 0.5); toast('Un cran cède. Encore un.', 2); },
+      onMiss: () => { if (!g.caged) return; sound.slam(g.caged.lock, 0.4); hunter?.hear(g.caged.lock, R.HUNTER.noise.lockFail, 'serrure'); net?.event('lockFail', { c: world.cages.indexOf(g.caged) }); },
+      onDone: (ok) => { if (ok && g.caged) releaseCage('La serrure cède. Vous êtes libre : fuyez !'); },
     });
   }
   // cachette : armoire (on voit entre les planches)
@@ -987,18 +1009,44 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     const m = baseMesh(kind).clone(true); m.position.set(at.x, at.y, at.z); scene.add(m);
     const pos = new THREE.Vector3(at.x, at.y, at.z);
     if (kind === 'trap') (world.traps ||= []).push({ pos, mesh: m, armed: true, armT: R.FRIENDLY_FIRE.arm, cult: true });
-    else if (kind === 'lantern') { const L = new THREE.PointLight(0xffa050, 3, 9, 1.6); L.position.set(at.x, at.y + 0.35, at.z); scene.add(L); }
+    else if (kind === 'lantern') world.addLight({ x: at.x, y: at.y + 0.45, z: at.z }, R.LANTERN);
     else if (kind === 'musicbox') sound.musicbox({ x: at.x, y: at.y + 0.2, z: at.z }, R.EFFECTS.musicbox);
     if (net && !remote) net.event('prop', { kind, pos: P3(pos) });
   }
-  const myState = () => (g.spectating ? g.spectating : g.carried ? 'carried' : g.caged ? 'caged' : g.down ? 'down' : g.hide ? 'hidden' : 'free');
+  function armTrap(tr) { tr.armed = true; tr.cult = true; tr.armT = R.FRIENDLY_FIRE.arm; if (tr.mesh) tr.mesh.rotation.x = 0; sound.creak(tr.pos, 0.6); sound.click(); }
+  function plankNoise(p, h) { if (h - (p.crack || 0) > 0.55 || h < (p.crack || 0)) { p.crack = h; sound.creak(p.pos, 0.9); sound.stomp?.(p.pos, 0.5); p.panel.rotation.z = (Math.random() - 0.5) * 0.04; hunter?.hear(p.pos.clone(), R.PALLET.cultNoise * 0.6, 'volet'); } }
+
+  // passage secret : on rampe dans l'âtre, noir complet dans le conduit, on ressort par l'autre cheminée
+  const soot = document.createElement('div');
+  soot.style.cssText = 'position:absolute;inset:0;background:#030202;opacity:0;pointer-events:none;transition:opacity .3s'; hud.toast.parentElement.prepend(soot);
+  function endCrawl() { g.crawl = null; soot.style.opacity = 0; }
+  function crawl(c) {
+    c.cool = c.to.cool = R.CHIMNEY.cooldown;
+    g.ui = 'vault'; g.crawl = { t: 0 }; g.stats.chimneys = (g.stats.chimneys || 0) + 1;
+    net?.event('chimney', { a: chimneys.list.indexOf(c), b: chimneys.list.indexOf(c.to) });
+    sound.rummage(c.pos); hunter?.hear(c.pos.clone(), R.CHIMNEY.noise, 'cheminée');
+    player.yaw = Math.atan2(c.dir.x, c.dir.z);
+    player.startMove({ to: c.inside, dur: 0.75, kind: 'vault', eye: 0.45 }, () => {
+      if (!g.crawl) return;
+      soot.style.opacity = 1; g.crawl.dark = R.CHIMNEY.dark; g.crawl.to = c.to; sound.creak(null, 0.5);
+      player.startMove({ to: c.inside, dur: R.CHIMNEY.dark, kind: 'hold', eye: 0.45 }, () => {
+        if (!g.crawl) return;
+        const o = c.to;
+        player.pos.copy(o.inside); player.camY = o.inside.y + 0.45; player.yaw = Math.atan2(-o.dir.x, -o.dir.z); player.pitch = 0;
+        soot.style.opacity = 0; sound.rummage(o.pos); hunter?.hear(o.pos.clone(), R.CHIMNEY.noise, 'cheminée'); g.crawl.dark = 0;
+        const out = player.findFree(o.front, 1.5);
+        player.startMove({ to: out, dur: 0.8, kind: 'vault', eye: 0.45 }, () => { endCrawl(); if (g.ui === 'vault') g.ui = null; toast(`Vous sortez de la cheminée, couvert de suie : ${o.room}.`, 2.5); });
+      });
+    });
+  }
+  const myState = () => (g.spectating ? g.spectating : g.carried ? 'carried' : g.caged ? 'caged' : g.down ? 'down' : g.hide || g.crawl?.dark > 0 ? 'hidden' : 'free');
   let lastState = 'free';
   function report() { const st = myState(); if (net && st !== lastState) { lastState = st; net.send({ t: 'status', state: st }); } }
   function dropMeat() {   // à terre ou mort : la viande portée tombe au sol
     for (let i = 0; i < g.inv.length; i++) if (portionsOf(g.inv[i])) { const it = g.inv[i]; g.inv[i] = null; const a = Math.random() * 6.28; addDrop(it, { x: player.pos.x + Math.cos(a) * 0.5, y: player.pos.y + 0.02, z: player.pos.z + Math.sin(a) * 0.5 }); }
     changed();
   }
-  function closeAll() { if (g.hide) leaveHide(); if (g.ui === 'search') closeUI(); if (g.ui) { acts.cancel(); ui.close?.(); g.ui = null; } g.vault = null; if (player.mode === 'noclip') player.setMode('normal'); }
+  function closeAll() { if (g.hide) leaveHide(); if (g.ui === 'search') closeUI(); if (g.ui) { acts.cancel(); ui.close?.(); g.ui = null; } player.move = null; if (g.crawl) endCrawl(); if (player.mode === 'noclip') player.setMode('normal'); }
   function spectate(state, why) {
     if (g.spectating) return;
     closeAll();
@@ -1051,6 +1099,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     if (g.down && (g.down.t -= dt) <= 0) standUp('Vous vous relevez seul.');
     if (g.frozenT > 0 && (g.frozenT -= dt) <= 0) { g.frozenT = 0; speed(); }
     report();
+    if (g.winning !== undefined) { sendSnap(dt); return; }   // partie finie : les autres doivent encore nous voir (cage, à terre)
     acts.acts.forEach((a, i) => { if (a.done && !doneActs.has(i)) { doneActs.add(i); if (!a.remote) net.event('act', { i }); } });   // épreuve réussie : faite pour toute la secte
     // ligne de sel : franchie, elle paralyse et révèle
     for (let i = salts.length - 1; i >= 0; i--) {
@@ -1067,6 +1116,9 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
     }
     (prevPos ||= new THREE.Vector3()).copy(player.pos);
     if ((matesT -= dt) <= 0) { matesT = 0.3; drawMates(); }
+    sendSnap(dt);
+  }
+  function sendSnap(dt) {
     if ((snapT -= dt) <= 0) {
       snapT = 1 / SNAP_HZ;
       net.send(snapshot(net, player, {
@@ -1097,6 +1149,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
         const T = { down: `${r.name} est à terre !`, caged: `${r.name} est en cage : allez l'ouvrir !`, dead: `${r.name} est mort.`, escaped: `${r.name} s'est enfui par la trappe.` }[m.state];
         if (T) toast(T, 3.5);
       }),
+      net.on('clock', (m) => { toast(m.by === net.me?.id ? `Le temps ralentit : +${R.EFFECTS.watch} s pour le rituel.` : `Un frère a ralenti le temps : +${R.EFFECTS.watch} s.`, 3); sound.clockStrike(1, 0.4); }),
       net.on('end', (m) => {
         if (g.ended || g.netResult) return;
         closeAll(); g.carried = null; drawWiggle();
@@ -1119,6 +1172,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
           case 'act': doneActs.add(e.i); acts.remoteDone(e.i); break;
           case 'prop': if (R.ITEMS[e.kind] && !(e.r && (e.kind === 'musicbox' || props.has(e.pos.join())))) spawnProp(e.kind, { x: e.pos[0], y: e.pos[1], z: e.pos[2] }, true); break;
           case 'trapGone': { const p = V3(e.pos); for (const tr of world.traps || []) if (tr.armed && tr.pos.distanceTo(p) < 0.2) { tr.armed = false; if (tr.mesh) tr.mesh.rotation.x = 0.3; if (me && !e.r) toast("L'exorciste hurle : il est pris dans un piège à loup !", 3); } break; }
+          case 'trapArm': { const p = V3(e.pos); for (const tr of world.traps || []) if (!tr.armed && tr.pos.distanceTo(p) < 0.2) armTrap(tr); break; }
+          case 'chimney': for (const i of [e.a, e.b]) { const c = chimneys.list[i]; if (c) { c.cool = Math.max(c.cool, 3); snd?.rummage(c.pos); } } break;
           case 'smoke': smokeAt(V3(e.pos)); break;
           case 'window': { const w = world.windows?.[e.i]; if (w && !w.broken) { w.broken = true; w.box.off = true; world.breakGlass?.(w); snd?.shatter(w.pos.clone().setY(w.y + 1.5), 1); } break; }
           case 'pallet': {
@@ -1128,7 +1183,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
             if (hit) { pallets.pushOut(pl, player); if (R.FRIENDLY_FIRE.on) { g.frozenT = R.FRIENDLY_FIRE.palletStun; speed(); ui.flash('rgba(160,0,0,0.4)'); toast(`Le volet d'un frère vous tombe dessus : sonné ${R.FRIENDLY_FIRE.palletStun} s.`, 3); } }
             break;
           }
-          case 'palletBreak': { const pl = pallets.list[e.i]; if (pl) { pallets.destroy(pl); snd?.slam(pl.pos, 0.9); if (!e.r && pl.pos.distanceTo(player.pos) < 25) toast("L'exorciste fracasse un volet.", 2); } break; }
+          case 'palletBreak': { const pl = pallets.list[e.i]; if (pl) { pallets.destroy(pl); snd?.slam(pl.pos, 0.9); if (me && !e.r && pl.pos.distanceTo(player.pos) < 25) toast("L'exorciste fracasse un volet.", 2); } break; }
           case 'mouths': mouths.setOpen(e.open); if (!e.r) toast(`Les bouches d'ombre changent. Ouvertes : ${mouths.open.map((m) => m.name).join(', ')}.`, 4); break;
           case 'salt': {
             if (!me) break;
@@ -1200,7 +1255,7 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
         g.time = net.timeLeft(); say(hud.prompt, net.match?.startAt ? '' : 'En attente des autres joueurs…');
         netUpdate(dt, t); drawHud(); return;
       }
-      if (g.winning !== undefined) { if ((g.winning -= dt) <= 0) { if (g.netResult) end(g.netResult.won, g.netResult); else if (g.escaped) end(false, { draw: true, escaped: true }); else end(!g.deadLose); } drawHud(); return; }
+      if (g.winning !== undefined) { if (net) netUpdate(dt, t); if ((g.winning -= dt) <= 0) { if (g.netResult) end(g.netResult.won, g.netResult); else if (g.escaped) end(false, { draw: true, escaped: true }); else end(!g.deadLose); } drawHud(); return; }
 
       if (net) g.time = net.timeLeft();   // en ligne : l'horloge du serveur
       else if (!g.cheats.freeze) g.time -= dt;
@@ -1250,13 +1305,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
         }
       }
       pallets.update(dt, net ? null : hunter, (p) => { sound.slam(p.pos, 0.9); if (p.pos.distanceTo(player.pos) < 25) toast("L'exorciste fracasse un volet.", 2); });
+      for (const c of chimneys.list) if (c.cool > 0) c.cool -= dt;
       if (mouths.update(dt, t)) toast(`Les bouches d'ombre changent. Ouvertes : ${mouths.open.map((m) => m.name).join(', ')}.`, 4);
-      if (g.vault) {   // passer par la fenêtre (v0.8)
-        const v = g.vault; v.t = Math.min(1, v.t + dt / R.WINDOW.vault);
-        const p = v.from.clone().lerp(v.to, v.t); p.y = THREE.MathUtils.lerp(v.from.y, v.to.y, v.t) + Math.sin(v.t * Math.PI) * 0.45;
-        player.pos.copy(p);
-        if (v.t >= 1) { g.vault = null; if (g.ui === 'vault') g.ui = null; player.setMode('normal'); }
-      }
       if (g.carried && hunter) {   // sur l'épaule : on regarde derrière lui, la tête ballotte
         const c = g.carried, hy = hunter.yaw, sh = (c.shake = Math.max(0, c.shake - dt)) > 0 ? Math.sin(t * 60) * 0.05 : 0;
         player.teleport(new THREE.Vector3(hunter.pos.x + Math.sin(hy) * 0.35, hunter.pos.y + 0.35, hunter.pos.z + Math.cos(hy) * 0.35), hy + Math.PI + Math.sin(t * 3.1) * 0.15 + sh);
@@ -1338,7 +1388,8 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       if (g.ui === 'vault') return true;
       if (g.ui === 'hide') { if (code === 'KeyT' || code === 'KeyE' || code === 'Escape') { leaveHide(); holdDone = true; return true; } return false; }
       if (g.ui) {
-        if (code === 'KeyE' || code === 'Escape' || code === 'Tab') { closeUI(); holdDone = true; return true; }
+        if (code === 'KeyG' && g.ui === 'bag') { dropSelected(); return true; }
+        if (code === 'KeyE' || code === 'Escape' || code === 'Tab' || code === 'KeyI') { closeUI(); holdDone = true; return true; }
         return true;
       }
       if (code === 'KeyE' && current?.type === 'hatch') {
@@ -1360,7 +1411,9 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
           const outward = side < 0;
           const to = w.pos.clone().addScaledVector(w.normal, -side * 0.75);
           to.y = outward ? w.y + 0.95 : w.y + 0.02;
-          g.vault = { from: player.pos.clone(), to, t: 0 }; g.ui = 'vault'; player.setMode('noclip');
+          // on s'accroupit sur l'appui (0,9 m) et on bascule de l'autre côté
+          g.ui = 'vault';
+          player.startMove({ to, dur: R.WINDOW.vault, kind: 'vault', eye: 0.8, arc: w.y + 0.95 - (player.pos.y + to.y) / 2 }, () => { if (g.ui === 'vault') g.ui = null; });
           sound.creak(w.pos, 0.5); hunter?.hear(w.pos.clone(), 10, 'fenêtre');
         }
         current = null; holdDone = true; return true;
@@ -1386,14 +1439,19 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       if (code === 'KeyE' && current?.type === 'act' && !current.a.hold) { current.a.done(); holdDone = true; current = null; return true; }
       if (code === 'KeyQ') { sense(); return true; }
       if (code === 'KeyT' && current?.type === 'search' && HIDE_IN.has(current.s.name) && current.s.inner) { enterHide(current.s); return true; }
+      if ((code === 'Tab' || code === 'KeyI') && !g.ui && !g.caged) { openBag(); return true; }
       if (code === 'KeyG') { dropSelected(); return true; }
       if (code === 'KeyR') { useSelected(); return true; }
       const d = /^Digit([1-9])$/.exec(code);
-      if (d && +d[1] <= g.inv.length) { select(+d[1] - 1); return true; }
+      if (d && +d[1] <= g.inv.length) {
+        const i = +d[1] - 1;
+        if (i === g.sel && g.inv[i]) { g.stowed = !g.stowed; refreshHeld(); sound.click(0.5); toast(g.stowed ? 'Objet rangé : mains libres.' : 'Objet en main.', 1.5); } else select(i);
+        return true;
+      }
       return false;
     },
     onWheel(dy) { if (!g.ui && !g.ended && !g.down && !g.spectating) select(g.sel + Math.sign(dy)); },
-    onClick() { if (!g.ui && !g.ended && !g.down && !g.spectating) useSelected(); },
+    onClick() { if (!g.ui && !g.ended && !g.down && !g.spectating) { if (g.stowed) { g.stowed = false; refreshHeld(); } else useSelected(); } },
     dispose() { g.netOff?.(); },
     pallets, hatch,
     // page rechargée en pleine partie en ligne : on retrouve sa place, son sac, ses blessures et sa cage
@@ -1452,6 +1510,11 @@ export function createGame({ scene, camera, player, world, sound, seed, players 
       trialWin: () => acts.winNow?.(),
       hatch: () => { if (hatch?.openUp()) ui.banner('LA TRAPPE S\'OUVRE', '[Q] pour la sentir. (mode dieu)', 3); },
       mouths: () => { mouths.update(0, 0); for (const m of mouths.list) m.sealed = 0; mouths.seal(mouths.open[0] || mouths.list[0]); mouths.list.forEach((m) => { m.sealed = 0; }); toast(`Bouches ouvertes : ${mouths.open.map((m) => m.name).join(' · ')}`, 4); },
+      goChimney: () => { const c = chimneys.list[(g.chimNext = ((g.chimNext ?? -1) + 1) % (chimneys.list.length || 1))]; if (c) player.teleport(c.front.clone().setY(c.floor + 0.05), Math.atan2(c.dir.x, c.dir.z)); },
+      goPond: () => { const w = world.activities.find((a) => a.kind === 'water'); if (w) player.teleport(w.respawn.clone(), Math.atan2(w.respawn.x - w.pos.x, w.respawn.z - w.pos.z)); },
+      goWindow: () => { const w = (world.windows || []).filter((x) => x.level !== 0 || x.pos.y < 3).sort((a, b) => a.pos.distanceTo(player.pos) - b.pos.distanceTo(player.pos)).find((x) => !x.broken); if (w) player.teleport(w.pos.clone().setY((w.floor ?? w.y) + 0.05).addScaledVector(w.normal, 1), Math.atan2(w.normal.x, w.normal.z)); },
+      trapOff: () => { const f = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); spawnProp('trap', player.pos.clone().addScaledVector(f, 1.2)); const tr = world.traps?.at(-1); if (tr) { tr.armed = false; if (tr.mesh) tr.mesh.rotation.x = 0.3; } },
+      shutter: () => { const p = pallets.list.filter((x) => x.state === 'up').sort((a, b) => a.pos.distanceTo(player.pos) - b.pos.distanceTo(player.pos))[0]; if (!p) return; player.teleport(p.pos.clone().setY(p.floor + 0.05).addScaledVector(p.normal, 1.2), Math.atan2(p.normal.x, p.normal.z)); pallets.drop(p, player, null); },
       pallet: () => { let best = null, bd = 1e9; for (const p of pallets.list) if (p.state === 'up') { const d = p.pos.distanceTo(player.pos); if (d < bd) { bd = d; best = p; } } if (best) player.teleport(best.pos.clone().setY(best.floor + 0.05).addScaledVector(best.normal, 1.2), player.yaw); },
       freeCage: () => { if (g.caged) { const c = g.caged; g.caged = null; player.teleport(c.outside.clone()); } },
       resetSense: () => { senseCool = 0; },

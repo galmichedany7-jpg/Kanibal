@@ -28,8 +28,8 @@ export const ROLES = {
   },
 };
 const KEYS = {
-  common: [['Z Q S D', 'se déplacer'], ['Souris', 'regarder'], ['Maj', 'courir'], ['Ctrl / C', "s'accroupir"], ['Espace', 'sauter'], ['F', 'lampe torche'], ['V', 'couper le micro'], ['B', 'parler (si « appuyer pour parler »)'], ['Échap', 'pause']],
-  cult: [['E', 'ramasser · fouiller (maintenir) · nourrir'], ['1 à 5 / molette', 'choisir un objet'], ['Clic / R', 'utiliser l’objet'], ['G', 'lâcher'], ['X', 'se sacrifier (à la baignoire)'], ['Q', 'sentir le cadavre'], ['T', 'se cacher dans une armoire, un cercueil']],
+  common: [['Z Q S D', 'se déplacer'], ['Souris', 'regarder'], ['Maj', 'courir'], ['Ctrl / C', "s'accroupir"], ['Espace', 'sauter · escalader ce qui est devant soi'], ['F', 'lampe torche'], ['V', 'couper le micro'], ['B', 'parler (si « appuyer pour parler »)'], ['Échap', 'pause']],
+  cult: [['E', 'ramasser · fouiller (maintenir) · nourrir'], ['1 à 5 / molette', 'choisir un objet (même chiffre : le ranger)'], ['Tab / I', 'ouvrir et fermer le sac'], ['Clic / R', 'utiliser l’objet'], ['G', 'lâcher'], ['X', 'se sacrifier (à la baignoire)'], ['Q', 'sentir le cadavre'], ['T', 'se cacher dans une armoire, un cercueil']],
   exo: [['Clic / R', 'frapper au crucifix (2 coups : à terre)'], ['1 · 2 · 3', 'devant une cage : blesser (jambe · œil · bouche)'], ['E', 'porter un corps · l’enfermer · fouiller une cachette · bénir'], ['Q', 'prière (révèle la secte)'], ['G', 'ligne de sel'], ['T', 'le double (puis échanger)']],
   dev: [['F2', 'mode dieu (outils de test)'], ['N', 'marche · vol · noclip'], ['F3', 'infos techniques']],
 };
